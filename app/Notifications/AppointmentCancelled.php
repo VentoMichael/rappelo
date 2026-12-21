@@ -23,7 +23,11 @@ class AppointmentCancelled extends CompanyNotification
 
     private function text(): string
     {
-        return sprintf('%s a dû annuler le rendez-vous du %s. Nous revenons vers vous rapidement pour en fixer un autre, ou appelez le %s.', $this->company()->name, lcfirst($this->appointment->label()), $this->company()->formattedPhone());
+        return __(':company a dû annuler le rendez-vous du :slot. Nous revenons vers vous rapidement pour en fixer un autre, ou appelez le :phone.', [
+            'company' => $this->company()->name,
+            'slot' => lcfirst($this->appointment->label()),
+            'phone' => $this->company()->formattedPhone(),
+        ]);
     }
 
     public function toSms(object $notifiable): SmsMessage
@@ -34,7 +38,7 @@ class AppointmentCancelled extends CompanyNotification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Rendez-vous annulé – '.$this->company()->name)
+            ->subject(__('Rendez-vous annulé – :company', ['company' => $this->company()->name]))
             ->line($this->text())
             ->salutation($this->company()->name);
     }

@@ -20,15 +20,15 @@ class ListInvoices extends ListRecords
     {
         return [
             Action::make('sync')
-                ->label('Synchroniser maintenant')
+                ->label(__('Synchroniser maintenant'))
                 ->icon(Heroicon::OutlinedArrowPath)
                 ->color('gray')
                 ->action(function (): void {
                     Artisan::queue('billing:sync');
-                    Notification::make()->title('Synchronisation lancée en arrière-plan')->success()->send();
+                    Notification::make()->title(__('Synchronisation lancée en arrière-plan'))->success()->send();
                 }),
             Action::make('export')
-                ->label('Exporter pour la comptabilité')
+                ->label(__('Exporter pour la comptabilité'))
                 ->icon(Heroicon::OutlinedArrowDownTray)
                 ->action(fn (): StreamedResponse => $this->exportCsv()),
         ];
@@ -50,7 +50,19 @@ class ListInvoices extends ListRecords
             }
 
             fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, ['Numéro', 'Artisan', 'Émise le', 'Début', 'Fin', 'HTVA', 'TVA', 'TVAC', 'Devise', 'Statut', 'Payée le'], ';');
+            fputcsv($output, [
+                __('Numéro'),
+                __('Artisan'),
+                __('Émise le'),
+                __('Début'),
+                __('Fin'),
+                __('HTVA'),
+                __('TVA'),
+                __('TVAC'),
+                __('Devise'),
+                __('Statut'),
+                __('Payée le'),
+            ], ';');
 
             $query->with('company')->lazy()->each(function (Invoice $invoice) use ($output): void {
                 fputcsv($output, [
@@ -69,6 +81,6 @@ class ListInvoices extends ListRecords
             });
 
             fclose($output);
-        }, 'factures-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        }, __('factures').'-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
     }
 }

@@ -28,20 +28,19 @@ class ArtisanNewLead extends CompanyNotification
     {
         $lead = $this->lead;
         $prefix = match (true) {
-            $this->isReminder => 'RAPPEL URGENT',
-            $lead->is_urgent => 'URGENT',
-            default => 'Nouvelle demande',
+            $this->isReminder => __('RAPPEL URGENT'),
+            $lead->is_urgent => __('URGENT'),
+            default => __('Nouvelle demande'),
         };
 
-        $body = sprintf(
-            '%s : %s, %s (%s). « %s » Répondre : %s',
-            $prefix,
-            $lead->title(),
-            $lead->customer->name,
-            PhoneNumber::format($lead->customer->phone),
-            Str::limit($lead->description, 80),
-            MagicLink::forLead($lead),
-        );
+        $body = __(':prefix : :title, :customer (:phone). « :description » Répondre : :url', [
+            'prefix' => $prefix,
+            'title' => $lead->title(),
+            'customer' => $lead->customer->name,
+            'phone' => PhoneNumber::format($lead->customer->phone),
+            'description' => Str::limit($lead->description, 80),
+            'url' => MagicLink::forLead($lead),
+        ]);
 
         return new SmsMessage($this->company(), 'artisan_new_lead', $body, $lead);
     }
@@ -49,14 +48,18 @@ class ArtisanNewLead extends CompanyNotification
     public function toMail(object $notifiable): MailMessage
     {
         $lead = $this->lead;
+        $replace = ['title' => $lead->title(), 'customer' => $lead->customer->name];
+        $subject = $lead->is_urgent
+            ? __('[URGENT] Nouvelle demande : :title – :customer', $replace)
+            : __('Nouvelle demande : :title – :customer', $replace);
 
         return (new MailMessage)
-            ->subject(($lead->is_urgent ? '[URGENT] ' : '').'Nouvelle demande : '.$lead->title().' – '.$lead->customer->name)
-            ->greeting('Nouvelle demande')
+            ->subject($subject)
+            ->greeting(__('Nouvelle demande'))
             ->line('**'.$lead->customer->name.'** – '.PhoneNumber::format($lead->customer->phone).' – '.($lead->customer->postcode ?? ''))
             ->line($lead->description)
-            ->line($lead->photos->count().' photo(s) jointe(s).')
-            ->action('Voir et répondre', MagicLink::forLead($lead))
-            ->line('Ce lien vous connecte directement, sans mot de passe. Il expire dans '.config('rappelo.magic_link_hours').' heures.');
+            ->line(__(':count photo(s) jointe(s).', ['count' => $lead->photos->count()]))
+            ->action(__('Voir et répondre'), MagicLink::forLead($lead))
+            ->line(__('Ce lien vous connecte directement, sans mot de passe. Il expire dans :hours heures.', ['hours' => config('rappelo.magic_link_hours')]));
     }
 }

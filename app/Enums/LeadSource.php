@@ -16,14 +16,14 @@ enum LeadSource: string
     public function label(): string
     {
         return match ($this) {
-            self::Call => 'Appel manqué',
-            self::Site => 'Site web',
+            self::Call => __('Appel manqué'),
+            self::Site => __('Site web'),
             self::Facebook => 'Facebook',
-            self::Google => 'Fiche Google',
+            self::Google => __('Fiche Google'),
             self::Instagram => 'Instagram',
             self::WhatsApp => 'WhatsApp',
-            self::Qr => 'QR code',
-            self::Direct => 'Lien direct',
+            self::Qr => __('QR code'),
+            self::Direct => __('Lien direct'),
         };
     }
 }

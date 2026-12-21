@@ -21,11 +21,11 @@ class EditCompany extends EditRecord
 
         return [
             Action::make('form')
-                ->label('Voir le formulaire')
+                ->label(__('Voir le formulaire'))
                 ->icon('heroicon-o-arrow-top-right-on-square')
                 ->url($company->publicUrl())
                 ->openUrlInNewTab(),
-            ActionGroup::make(CompanyActions::all())->label('Actions')->button(),
+            ActionGroup::make(CompanyActions::all())->label(__('Actions'))->button(),
         ];
     }
 

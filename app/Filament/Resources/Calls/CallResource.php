@@ -17,13 +17,19 @@ class CallResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPhone;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Suivi';
-
-    protected static ?string $modelLabel = 'appel manqué';
-
-    protected static ?string $pluralModelLabel = 'appels manqués';
+    protected static string|UnitEnum|null $navigationGroup = 'monitoring';
 
     protected static ?int $navigationSort = 1;
+
+    public static function getModelLabel(): string
+    {
+        return __('appel manqué');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('appels manqués');
+    }
 
     public static function table(Table $table): Table
     {

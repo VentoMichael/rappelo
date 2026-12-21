@@ -36,7 +36,7 @@ new #[Title('Client')] class extends Component {
     <div>
         <flux:link :href="route('app.customers')" wire:navigate class="text-sm">← {{ __('Clients') }}</flux:link>
         <flux:heading size="xl" level="1" class="mt-2">{{ $customer->name }}</flux:heading>
-        <flux:text class="mt-1">{{ __('Client depuis le') }} {{ $customer->first_seen_at?->translatedFormat('j F Y') }}</flux:text>
+        <flux:text class="mt-1">{{ __('Client depuis le :date', ['date' => $customer->first_seen_at?->translatedFormat('j F Y')]) }}</flux:text>
     </div>
 
     <flux:card class="space-y-2">
@@ -64,7 +64,7 @@ new #[Title('Client')] class extends Component {
                     <span class="font-medium">{{ $lead->title() }}</span>
                     <flux:badge :color="$lead->status->color()" size="sm">{{ $lead->status->label() }}</flux:badge>
                 </div>
-                <p class="mt-1 text-sm text-zinc-500">{{ $lead->created_at->translatedFormat('j F Y') }}@if ($lead->appointment) · {{ __('RDV') }} {{ $lead->appointment->label() }}@endif</p>
+                <p class="mt-1 text-sm text-zinc-500">{{ $lead->created_at->translatedFormat('j F Y') }}@if ($lead->appointment) · {{ __('RDV :date', ['date' => $lead->appointment->label()]) }}@endif</p>
                 <p class="mt-1 line-clamp-2 text-sm">{{ $lead->description }}</p>
             </a>
         @endforeach

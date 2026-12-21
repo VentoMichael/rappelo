@@ -26,7 +26,11 @@ class AppointmentConfirmed extends CompanyNotification
         return new SmsMessage(
             $this->company(),
             'customer_appointment_confirmed',
-            sprintf('%s : rendez-vous confirmé le %s. Vous recevrez un rappel la veille. Détails : %s', $this->company()->name, lcfirst($this->appointment->label()), $this->appointment->lead->trackingUrl()),
+            __(':company : rendez-vous confirmé le :slot. Vous recevrez un rappel la veille. Détails : :url', [
+                'company' => $this->company()->name,
+                'slot' => lcfirst($this->appointment->label()),
+                'url' => $this->appointment->lead->trackingUrl(),
+            ]),
             $this->appointment->lead,
         );
     }
@@ -34,10 +38,10 @@ class AppointmentConfirmed extends CompanyNotification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Rendez-vous confirmé – '.$this->company()->name)
-            ->greeting('Bonjour,')
-            ->line('Votre rendez-vous est confirmé : '.lcfirst($this->appointment->label()).'.')
-            ->action('Voir ou déplacer', $this->appointment->lead->trackingUrl())
+            ->subject(__('Rendez-vous confirmé – :company', ['company' => $this->company()->name]))
+            ->greeting(__('Bonjour,'))
+            ->line(__('Votre rendez-vous est confirmé : :slot.', ['slot' => lcfirst($this->appointment->label())]))
+            ->action(__('Voir ou déplacer'), $this->appointment->lead->trackingUrl())
             ->salutation($this->company()->name);
     }
 }

@@ -9,10 +9,10 @@ class PaymentFailed extends BillingMail
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Rappelo : le paiement de votre abonnement a échoué')
-            ->greeting('Bonjour,')
-            ->line('Le dernier paiement de votre abonnement Rappelo n\'est pas passé.')
-            ->line('Tout continue de fonctionner jusqu\'au '.$this->company->grace_ends_at?->translatedFormat('j F').'. Après cette date, les SMS et les e-mails à vos clients seront mis en pause.')
-            ->action('Mettre à jour mon moyen de paiement', route('app.subscription'));
+            ->subject(__('Rappelo : le paiement de votre abonnement a échoué'))
+            ->greeting(__('Bonjour,'))
+            ->line(__('Le dernier paiement de votre abonnement Rappelo n\'est pas passé.'))
+            ->line(__('Tout continue de fonctionner jusqu\'au :date. Après cette date, les SMS et les e-mails à vos clients seront mis en pause.', ['date' => $this->company->grace_ends_at?->translatedFormat('j F') ?? '']))
+            ->action(__('Mettre à jour mon moyen de paiement'), route('app.subscription'));
     }
 }

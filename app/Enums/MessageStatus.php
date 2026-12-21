@@ -13,9 +13,9 @@ enum MessageStatus: string implements HasLabel
     public function getLabel(): string
     {
         return match ($this) {
-            self::Sent => 'Envoyé',
-            self::Failed => 'Échec',
-            self::Blocked => 'Bloqué',
+            self::Sent => __('Envoyé'),
+            self::Failed => __('Échec'),
+            self::Blocked => __('Bloqué'),
         };
     }
 }

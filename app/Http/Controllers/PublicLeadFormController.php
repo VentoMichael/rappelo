@@ -9,12 +9,14 @@ use App\Models\Company;
 use App\Models\Lead;
 use App\Models\ServiceType;
 use App\Services\Turnstile;
+use App\Support\Locales;
 use App\Support\PhoneNumber;
 use Closure;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
+use Illuminate\Support\Facades\App;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rule;
@@ -31,6 +33,17 @@ class PublicLeadFormController extends Controller
     public const TRIAGE_ANSWERS = ['Oui', 'Non', 'Je ne sais pas'];
 
     public function __construct(private Turnstile $turnstile) {}
+
+    /**
+     * Without an explicit ?lang= or a browser language we speak, the form
+     * uses the artisan's language.
+     */
+    private function useCompanyLocaleByDefault(Request $request, Company $company): void
+    {
+        if (! Locales::isSupported($request->input('lang')) && Locales::fromBrowser($request) === null) {
+            App::setLocale($company->preferredLocale());
+        }
+    }
 
     public function show(Request $request, Company $company): Response
     {
@@ -57,6 +70,7 @@ class PublicLeadFormController extends Controller
      */
     private function form(Request $request, Company $company, bool $embedded, array $input = [], ?MessageBag $errors = null, int $status = 200): Response
     {
+        $this->useCompanyLocaleByDefault($request, $company);
         $call = $this->callFromLink($company, $request->input('appel'));
 
         $view = view('public.form', [
@@ -79,13 +93,14 @@ class PublicLeadFormController extends Controller
     private function submit(Request $request, Company $company, CreateLead $createLead, bool $embedded): Response|RedirectResponse
     {
         abort_unless($company->isOperational(), 404);
+        $this->useCompanyLocaleByDefault($request, $company);
 
         if (filled($request->input('website'))) {
             return $this->thanks($company, null, $embedded);
         }
 
         if (! $this->turnstile->passes($request->string('cf-turnstile-response')->toString(), $request->ip())) {
-            $errors = new MessageBag(['captcha' => 'La vérification anti-robot n\'a pas abouti. Réessayez, ou appelez directement le '.$company->formattedPhone().'.']);
+            $errors = new MessageBag(['captcha' => __('La vérification anti-robot n\'a pas abouti. Réessayez, ou appelez directement le :phone.', ['phone' => $company->formattedPhone()])]);
 
             return $this->form($request, $company, $embedded, $request->except('photos'), $errors, 422);
         }
@@ -153,7 +168,7 @@ class PublicLeadFormController extends Controller
             'name' => ['required', 'string', 'max:120'],
             'phone' => ['nullable', 'required_without:email', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail): void {
                 if (PhoneNumber::normalize((string) $value) === null) {
-                    $fail('Ce numéro de téléphone ne semble pas valide.');
+                    $fail(__('Ce numéro de téléphone ne semble pas valide.'));
                 }
             }],
             'email' => ['nullable', 'email', 'max:190'],
@@ -170,19 +185,19 @@ class PublicLeadFormController extends Controller
     private function messages(): array
     {
         return [
-            'service_type_id.required' => 'Choisissez le type d\'intervention.',
-            'service_type_id.in' => 'Choisissez le type d\'intervention.',
-            'description.required' => 'Décrivez votre demande en quelques mots.',
-            'description.max' => 'La description est trop longue (3000 caractères maximum).',
-            'photos.max' => 'Vous pouvez envoyer 5 photos au maximum.',
-            'photos.*.mimes' => 'Les photos doivent être au format JPG, PNG, WEBP ou HEIC.',
-            'photos.*.max' => 'Chaque photo doit faire moins de 12 Mo.',
-            'name.required' => 'Indiquez votre nom.',
-            'phone.required_without' => 'Indiquez un numéro de téléphone ou une adresse e-mail.',
-            'email.email' => 'Cette adresse e-mail ne semble pas valide.',
-            'postcode.required' => 'Indiquez votre code postal.',
-            'postcode.regex' => 'Le code postal doit compter 4 chiffres.',
-            'consent.accepted' => 'Merci d\'accepter que vos données soient transmises à l\'artisan.',
+            'service_type_id.required' => __('Choisissez le type d\'intervention.'),
+            'service_type_id.in' => __('Choisissez le type d\'intervention.'),
+            'description.required' => __('Décrivez votre demande en quelques mots.'),
+            'description.max' => __('La description est trop longue (3000 caractères maximum).'),
+            'photos.max' => __('Vous pouvez envoyer 5 photos au maximum.'),
+            'photos.*.mimes' => __('Les photos doivent être au format JPG, PNG, WEBP ou HEIC.'),
+            'photos.*.max' => __('Chaque photo doit faire moins de 12 Mo.'),
+            'name.required' => __('Indiquez votre nom.'),
+            'phone.required_without' => __('Indiquez un numéro de téléphone ou une adresse e-mail.'),
+            'email.email' => __('Cette adresse e-mail ne semble pas valide.'),
+            'postcode.required' => __('Indiquez votre code postal.'),
+            'postcode.regex' => __('Le code postal doit compter 4 chiffres.'),
+            'consent.accepted' => __('Merci d\'accepter que vos données soient transmises à l\'artisan.'),
         ];
     }
 

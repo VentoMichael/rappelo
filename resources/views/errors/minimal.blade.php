@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="fr">
+<html lang="{{ app()->getLocale() }}">
     <head>
         <meta charset="utf-8">
         <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -24,21 +24,21 @@
             <h1>@yield('message')</h1>
             <p>
                 @switch(trim($__env->yieldContent('code')))
-                    @case('404') Cette page n'existe pas ou n'existe plus. Vérifiez le lien reçu. @break
-                    @case('419') La page est restée ouverte trop longtemps. Rechargez-la et recommencez. @break
-                    @case('429') Trop de tentatives en peu de temps. Patientez une minute avant de réessayer. @break
-                    @case('503') Rappelo est en maintenance pour quelques minutes. Merci de votre patience. @break
-                    @case('500') Un problème est survenu de notre côté. Nous sommes prévenus. Réessayez dans un instant. @break
+                    @case('404') {{ __('Cette page n\'existe pas ou n\'existe plus. Vérifiez le lien reçu.') }} @break
+                    @case('419') {{ __('La page est restée ouverte trop longtemps. Rechargez-la et recommencez.') }} @break
+                    @case('429') {{ __('Trop de tentatives en peu de temps. Patientez une minute avant de réessayer.') }} @break
+                    @case('503') {{ __('Rappelo est en maintenance pour quelques minutes. Merci de votre patience.') }} @break
+                    @case('500') {{ __('Un problème est survenu de notre côté. Nous sommes prévenus. Réessayez dans un instant.') }} @break
                     @default
-                        @if (str_contains($__env->yieldContent('message'), 'lien'))
-                            Les liens de connexion sont valables {{ config('rappelo.magic_link_hours') }} heures. <a href="{{ route('login-link.create') }}">Demandez un nouveau lien</a>.
+                        @if (($exception ?? null) instanceof \Illuminate\Routing\Exceptions\InvalidSignatureException)
+                            {!! __('Les liens de connexion sont valables :hours heures. :link.', ['hours' => e(config('rappelo.magic_link_hours')), 'link' => '<a href="'.e(route('login-link.create')).'">'.e(__('Demandez un nouveau lien')).'</a>']) !!}
                         @else
-                            Vous n'avez pas accès à cette page.
+                            {{ __('Vous n\'avez pas accès à cette page.') }}
                         @endif
                 @endswitch
             </p>
-            <a class="button" href="{{ url('/') }}">Retour à l'accueil</a>
-            <div class="safety">Danger immédiat : appelez le 112.</div>
+            <a class="button" href="{{ url('/') }}">{{ __('Retour à l\'accueil') }}</a>
+            <div class="safety">{{ __('Danger immédiat : appelez le 112.') }}</div>
         </main>
     </body>
 </html>

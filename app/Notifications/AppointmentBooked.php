@@ -27,19 +27,22 @@ class AppointmentBooked extends CompanyNotification
 
     private function text(): string
     {
-        return sprintf('%s a choisi le créneau du %s.', $this->appointment->lead->customer->name, lcfirst($this->appointment->label()));
+        return __(':customer a choisi le créneau du :slot.', [
+            'customer' => $this->appointment->lead->customer->name,
+            'slot' => lcfirst($this->appointment->label()),
+        ]);
     }
 
     public function toSms(object $notifiable): SmsMessage
     {
-        return new SmsMessage($this->company(), 'artisan_appointment_booked', 'Rappelo : '.$this->text().' '.MagicLink::forLead($this->appointment->lead), $this->appointment->lead);
+        return new SmsMessage($this->company(), 'artisan_appointment_booked', __('Rappelo : :text :url', ['text' => $this->text(), 'url' => MagicLink::forLead($this->appointment->lead)]), $this->appointment->lead);
     }
 
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Rendez-vous confirmé : '.$this->appointment->lead->customer->name)
+            ->subject(__('Rendez-vous confirmé : :customer', ['customer' => $this->appointment->lead->customer->name]))
             ->line($this->text())
-            ->action('Voir la demande', MagicLink::forLead($this->appointment->lead));
+            ->action(__('Voir la demande'), MagicLink::forLead($this->appointment->lead));
     }
 }

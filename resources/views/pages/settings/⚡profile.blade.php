@@ -1,6 +1,8 @@
 <?php
 
 use App\Concerns\ProfileValidationRules;
+use App\Support\Locales;
+use Illuminate\Validation\Rule;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -15,6 +17,7 @@ new #[Title('Profile settings')] class extends Component {
 
     public string $name = '';
     public string $email = '';
+    public string $locale = '';
 
     /**
      * Mount the component.
@@ -23,6 +26,7 @@ new #[Title('Profile settings')] class extends Component {
     {
         $this->name = Auth::user()->name;
         $this->email = Auth::user()->email;
+        $this->locale = Auth::user()->preferredLocale();
     }
 
     /**
@@ -36,15 +40,25 @@ new #[Title('Profile settings')] class extends Component {
             $this->email = Str::lower($this->email);
         }
 
-        $validated = $this->validate($this->profileRules($user->id));
+        $validated = $this->validate([
+            ...$this->profileRules($user->id),
+            'locale' => ['required', Rule::in(Locales::codes())],
+        ]);
 
         $user->fill($validated);
+        $languageChanged = $user->isDirty('locale');
 
         if ($user->isDirty('email')) {
             $user->email_verified_at = null;
         }
 
         $user->save();
+
+        if ($languageChanged) {
+            $this->redirect(route('profile.edit'), navigate: false);
+
+            return;
+        }
 
         Flux::toast(variant: 'success', text: __('Profile updated.'));
     }
@@ -111,6 +125,12 @@ new #[Title('Profile settings')] class extends Component {
                     </div>
                 @endif
             </div>
+
+            <flux:select wire:model="locale" :label="__('Langue de l\'interface')">
+                @foreach (Locales::SUPPORTED as $code => $language)
+                    <flux:select.option :value="$code">{{ $language }}</flux:select.option>
+                @endforeach
+            </flux:select>
 
             <div class="flex items-center gap-4">
                 <div class="flex items-center justify-end">

@@ -89,6 +89,7 @@ class CreateLead
             'email' => $email,
             'address' => $input['address'],
             'postcode' => $input['postcode'],
+            'locale' => app()->getLocale(),
         ]);
 
         if ($customer === null) {

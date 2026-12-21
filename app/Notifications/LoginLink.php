@@ -27,10 +27,10 @@ class LoginLink extends Notification implements ShouldQueue
     public function toMail(User $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Votre lien de connexion Rappelo')
-            ->greeting('Bonjour,')
-            ->line('Touchez le bouton ci-dessous pour ouvrir votre espace Rappelo.')
-            ->action('Me connecter', MagicLink::forUser($notifiable))
-            ->line('Ce lien est valable '.config('rappelo.magic_link_hours').' heures. Si vous n\'avez rien demandé, ignorez cet e-mail.');
+            ->subject(__('Votre lien de connexion Rappelo'))
+            ->greeting(__('Bonjour,'))
+            ->line(__('Touchez le bouton ci-dessous pour ouvrir votre espace Rappelo.'))
+            ->action(__('Me connecter'), MagicLink::forUser($notifiable))
+            ->line(__('Ce lien est valable :hours heures. Si vous n\'avez rien demandé, ignorez cet e-mail.', ['hours' => config('rappelo.magic_link_hours')]));
     }
 }

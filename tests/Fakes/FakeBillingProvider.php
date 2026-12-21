@@ -5,6 +5,7 @@ namespace Tests\Fakes;
 use App\Models\Company;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\InvoiceData;
+use App\Services\Billing\Plan;
 use App\Services\Billing\SubscriptionState;
 use App\Services\Billing\SubscriptionStatus;
 use Carbon\CarbonImmutable;
@@ -24,6 +25,12 @@ class FakeBillingProvider implements BillingProvider
     /** @var list<string> */
     public array $calls = [];
 
+    public ?string $checkoutPlanId = null;
+
+    public ?CarbonImmutable $trialEndsAt = null;
+
+    public ?string $planId = null;
+
     public function __construct(public bool $configured = true) {}
 
     public function name(): string
@@ -36,9 +43,18 @@ class FakeBillingProvider implements BillingProvider
         return $this->configured;
     }
 
-    public function checkoutUrl(Company $company, string $successUrl, string $cancelUrl): string
+    public function plans(): array
+    {
+        return [
+            new Plan('price_monthly', Plan::MONTH, 2990),
+            new Plan('price_yearly', Plan::YEAR, 29900),
+        ];
+    }
+
+    public function checkoutUrl(Company $company, Plan $plan, string $successUrl, string $cancelUrl): string
     {
         $this->calls[] = 'checkout';
+        $this->checkoutPlanId = $plan->id;
 
         return 'https://pay.example.test/checkout?success='.urlencode($successUrl);
     }
@@ -71,7 +87,7 @@ class FakeBillingProvider implements BillingProvider
 
     public function storedStatus(Company $company): SubscriptionStatus
     {
-        return new SubscriptionStatus($this->state, $this->endsAt);
+        return new SubscriptionStatus($this->state, $this->endsAt, $this->trialEndsAt, $this->planId);
     }
 
     public function invoices(Company $company, CarbonImmutable $since): array

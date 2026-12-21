@@ -18,7 +18,7 @@ new #[Title('Demande')] class extends Component {
     /** @var list<string> */
     public array $proposedTimes = ['', '', ''];
 
-    public string $declineMessage = DeclineLead::DEFAULT_MESSAGE;
+    public string $declineMessage = '';
 
     public string $internalNote = '';
 
@@ -26,6 +26,7 @@ new #[Title('Demande')] class extends Component {
     {
         $this->lead = $lead;
         $this->internalNote = (string) $lead->internal_note;
+        $this->declineMessage = DeclineLead::defaultMessage();
 
         if ($lead->opened_at === null) {
             $lead->update(['opened_at' => now()]);
@@ -148,13 +149,13 @@ new #[Title('Demande')] class extends Component {
             <flux:badge :color="$lead->status->color()">{{ $lead->status->label() }}</flux:badge>
         </div>
         <flux:text class="mt-1">
-            {{ $lead->title() }} · {{ $lead->created_at->translatedFormat('l j F à G\hi') }} · {{ $lead->source->label() }}
+            {{ $lead->title() }} · {{ __(':day à :time', ['day' => $lead->created_at->translatedFormat('l j F'), 'time' => $lead->created_at->format('G\hi')]) }} · {{ $lead->source->label() }}
         </flux:text>
     </div>
 
     <div class="grid gap-3 sm:grid-cols-2">
         @if ($lead->customer->phone)
-            <flux:button icon="phone" variant="primary" href="tel:{{ $lead->customer->phone }}">{{ __('Appeler') }} {{ $this->formatPhone($lead->customer->phone) }}</flux:button>
+            <flux:button icon="phone" variant="primary" href="tel:{{ $lead->customer->phone }}">{{ __('Appeler :phone', ['phone' => $this->formatPhone($lead->customer->phone)]) }}</flux:button>
         @endif
         @if ($lead->customer->email)
             <flux:button icon="envelope" href="mailto:{{ $lead->customer->email }}">{{ $lead->customer->email }}</flux:button>
@@ -172,7 +173,7 @@ new #[Title('Demande')] class extends Component {
                 @foreach ($lead->triage_answers as $question => $answer)
                     <div wire:key="triage-{{ $loop->index }}" class="flex justify-between gap-4 rounded-lg bg-zinc-50 px-3 py-2 dark:bg-zinc-800">
                         <dt class="text-zinc-600 dark:text-zinc-300">{{ $question }}</dt>
-                        <dd class="font-semibold">{{ $answer }}</dd>
+                        <dd class="font-semibold">{{ __($answer) }}</dd>
                     </div>
                 @endforeach
             </dl>
@@ -201,7 +202,7 @@ new #[Title('Demande')] class extends Component {
 
     @if ($lead->status === LeadStatus::Confirmed && $lead->appointment)
         <flux:callout icon="calendar-days" color="green">
-            <flux:callout.heading>{{ __('Rendez-vous') }} : {{ $lead->appointment->label() }}</flux:callout.heading>
+            <flux:callout.heading>{{ __('Rendez-vous : :date', ['date' => $lead->appointment->label()]) }}</flux:callout.heading>
             <flux:callout.text>
                 @if ($lead->appointment->customer_confirmed_at)
                     {{ __('Confirmé par le client.') }}
@@ -241,7 +242,7 @@ new #[Title('Demande')] class extends Component {
             <form wire:submit="proposeSlots" class="space-y-3">
                 @foreach ($proposedTimes as $index => $proposedTime)
                     <div wire:key="slot-{{ $index }}" class="flex items-end gap-2">
-                        <flux:input type="datetime-local" wire:model="proposedTimes.{{ $index }}" :label="__('Créneau').' '.($index + 1)" class="flex-1" />
+                        <flux:input type="datetime-local" wire:model="proposedTimes.{{ $index }}" :label="__('Créneau :number', ['number' => $index + 1])" class="flex-1" />
                         @if ($proposedTime !== '')
                             <flux:button icon="x-mark" variant="ghost" wire:click="clearSlot({{ $index }})" :aria-label="__('Effacer')" />
                         @endif

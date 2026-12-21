@@ -15,13 +15,13 @@ enum LeadStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::New => 'Nouvelle',
-            self::CallingBack => 'Je rappelle',
-            self::SlotsProposed => 'En attente du client',
-            self::Confirmed => 'Confirmée',
-            self::Done => 'Terminée',
-            self::Declined => 'Refusée',
-            self::Cancelled => 'Annulée',
+            self::New => __('Nouvelle'),
+            self::CallingBack => __('Je rappelle'),
+            self::SlotsProposed => __('En attente du client'),
+            self::Confirmed => __('Confirmée'),
+            self::Done => __('Terminée'),
+            self::Declined => __('Refusée'),
+            self::Cancelled => __('Annulée'),
         };
     }
 

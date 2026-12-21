@@ -62,7 +62,7 @@ class HandleMissedCall implements ShouldQueue
             return;
         }
 
-        Notification::route('sms', $call->from_number)->notifyNow(new MissedCallFollowUp($call));
+        Notification::route('sms', $call->from_number)->notifyNow((new MissedCallFollowUp($call))->locale($this->company->preferredLocale()));
         $call->update(['status' => CallStatus::Texted, 'sms_sent_at' => now()]);
 
         $this->company->notify(new MissedCallTexted($call));

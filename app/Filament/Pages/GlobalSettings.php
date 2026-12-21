@@ -18,13 +18,19 @@ class GlobalSettings extends Page
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedAdjustmentsHorizontal;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Système';
-
-    protected static ?string $navigationLabel = 'Réglages globaux';
-
-    protected static ?string $title = 'Réglages globaux';
+    protected static string|UnitEnum|null $navigationGroup = 'system';
 
     protected static ?int $navigationSort = 1;
+
+    public static function getNavigationLabel(): string
+    {
+        return __('Réglages globaux');
+    }
+
+    public function getTitle(): string
+    {
+        return __('Réglages globaux');
+    }
 
     public function smsEnabled(): bool
     {
@@ -42,19 +48,19 @@ class GlobalSettings extends Page
     {
         return [
             Action::make('disableSms')
-                ->label('Couper tous les SMS')
+                ->label(__('Couper tous les SMS'))
                 ->icon(Heroicon::OutlinedNoSymbol)
                 ->color('danger')
                 ->visible(fn (): bool => $this->smsEnabled())
                 ->requiresConfirmation()
-                ->modalDescription('Plus aucun SMS ne part, pour aucun artisan, jusqu\'à ce que vous les réactiviez. Les e-mails continuent.')
+                ->modalDescription(__('Plus aucun SMS ne part, pour aucun artisan, jusqu\'à ce que vous les réactiviez. Les e-mails continuent.'))
                 ->action(function (): void {
                     Setting::put(Setting::SMS_ENABLED, false);
                     AuditLog::record('settings.sms_disabled');
-                    Notification::make()->title('Tous les SMS sont coupés')->warning()->send();
+                    Notification::make()->title(__('Tous les SMS sont coupés'))->warning()->send();
                 }),
             Action::make('enableSms')
-                ->label('Réactiver les SMS')
+                ->label(__('Réactiver les SMS'))
                 ->icon(Heroicon::OutlinedCheckCircle)
                 ->color('success')
                 ->visible(fn (): bool => ! $this->smsEnabled())
@@ -62,17 +68,17 @@ class GlobalSettings extends Page
                 ->action(function (): void {
                     Setting::put(Setting::SMS_ENABLED, true);
                     AuditLog::record('settings.sms_enabled');
-                    Notification::make()->title('Les SMS sont réactivés')->success()->send();
+                    Notification::make()->title(__('Les SMS sont réactivés'))->success()->send();
                 }),
             Action::make('dailyCap')
-                ->label('Plafond SMS global')
+                ->label(__('Plafond SMS global'))
                 ->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)
                 ->color('gray')
                 ->fillForm(fn (): array => ['cap' => $this->dailyCap()])
                 ->schema([
                     TextInput::make('cap')
-                        ->label('SMS maximum par artisan et par jour')
-                        ->helperText('S\'ajoute au plafond de chaque artisan : le plus bas des deux s\'applique. Laissez vide pour ne pas limiter.')
+                        ->label(__('SMS maximum par artisan et par jour'))
+                        ->helperText(__('S\'ajoute au plafond de chaque artisan : le plus bas des deux s\'applique. Laissez vide pour ne pas limiter.'))
                         ->numeric()
                         ->integer()
                         ->minValue(0),
@@ -81,7 +87,7 @@ class GlobalSettings extends Page
                     $cap = filled($data['cap']) ? (int) $data['cap'] : null;
                     Setting::put(Setting::SMS_DAILY_CAP, $cap);
                     AuditLog::record('settings.sms_daily_cap', null, ['cap' => $cap]);
-                    Notification::make()->title('Plafond enregistré')->success()->send();
+                    Notification::make()->title(__('Plafond enregistré'))->success()->send();
                 }),
         ];
     }

@@ -26,7 +26,7 @@ class SlotsProposed extends CompanyNotification
         return new SmsMessage(
             $this->company(),
             'customer_slots_proposed',
-            $this->company()->name.' vous propose un rendez-vous. Choisissez votre créneau ici : '.$this->lead->trackingUrl(),
+            __(':company vous propose un rendez-vous. Choisissez votre créneau ici : :url', ['company' => $this->company()->name, 'url' => $this->lead->trackingUrl()]),
             $this->lead,
         );
     }
@@ -34,16 +34,16 @@ class SlotsProposed extends CompanyNotification
     public function toMail(object $notifiable): MailMessage
     {
         $mail = (new MailMessage)
-            ->subject('Choisissez votre rendez-vous – '.$this->company()->name)
-            ->greeting('Bonjour,')
-            ->line($this->company()->name.' vous propose les créneaux suivants :');
+            ->subject(__('Choisissez votre rendez-vous – :company', ['company' => $this->company()->name]))
+            ->greeting(__('Bonjour,'))
+            ->line(__(':company vous propose les créneaux suivants :', ['company' => $this->company()->name]));
 
         foreach ($this->lead->slotProposals as $slot) {
             $mail->line('• '.$slot->label());
         }
 
         return $mail
-            ->action('Choisir mon créneau', $this->lead->trackingUrl())
+            ->action(__('Choisir mon créneau'), $this->lead->trackingUrl())
             ->salutation($this->company()->name);
     }
 }

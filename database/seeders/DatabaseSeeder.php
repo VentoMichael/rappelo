@@ -31,6 +31,10 @@ class DatabaseSeeder extends Seeder
             'slug' => 'plomberie-dupont',
             'phone' => '+32470123456',
             'email' => 'dupont@example.com',
+            'vat_number' => 'BE0123456749',
+            'billing_address' => 'Rue de la Station 12',
+            'billing_postcode' => '4100',
+            'billing_city' => 'Seraing',
             'postcodes' => ['4000', '4020', '4030', '4100', '4101', '4102', '4400', '4420', '4430', '4460'],
             'status' => CompanyStatus::Trialing,
             'trial_ends_at' => now()->addDays(60),
@@ -150,12 +154,12 @@ class DatabaseSeeder extends Seeder
     private function seedOtherArtisans(): void
     {
         $artisans = [
-            ['Électricité Martin', 'electricite-martin', CompanyStatus::Active, ['paid', 'paid', 'paid']],
-            ['Serrurerie Leroy', 'serrurerie-leroy', CompanyStatus::PastDue, ['paid', 'open']],
-            ['Toitures Renard', 'toitures-renard', CompanyStatus::Trialing, []],
+            ['Électricité Martin', 'electricite-martin', CompanyStatus::Active, ['paid', 'paid', 'paid'], 'fr', 'BE0456789034'],
+            ['Slotenmakerij Peeters', 'slotenmakerij-peeters', CompanyStatus::PastDue, ['paid', 'open'], 'nl', 'BE0567890161'],
+            ['Toitures Renard', 'toitures-renard', CompanyStatus::Trialing, [], 'fr', null],
         ];
 
-        foreach ($artisans as [$name, $slug, $status, $invoiceStatuses]) {
+        foreach ($artisans as [$name, $slug, $status, $invoiceStatuses, $locale, $vatNumber]) {
             $company = Company::factory()->create([
                 'name' => $name,
                 'slug' => $slug,
@@ -164,6 +168,11 @@ class DatabaseSeeder extends Seeder
                 'grace_ends_at' => $status === CompanyStatus::PastDue ? now()->addDays(4) : null,
                 'stripe_id' => $status === CompanyStatus::Trialing ? null : 'cus_demo_'.$slug,
                 'sms_used_this_month' => fake()->numberBetween(10, 60),
+                'locale' => $locale,
+                'vat_number' => $vatNumber,
+                'billing_address' => fake()->streetAddress(),
+                'billing_postcode' => fake()->postcode(),
+                'billing_city' => fake()->city(),
             ]);
 
             User::factory()->forCompany($company)->create(['name' => 'Gérant '.$name]);
@@ -184,6 +193,15 @@ class DatabaseSeeder extends Seeder
                     'period_end' => $issuedAt->copy()->addMonth(),
                     'paid_at' => $invoiceStatus === 'paid' ? $issuedAt : null,
                     'pdf_url' => null,
+                    'buyer_name' => $company->name,
+                    'buyer_vat_number' => $vatNumber,
+                    'buyer_address' => $company->billingAddressLines(),
+                    'peppol_status' => match (true) {
+                        $vatNumber === null => Invoice::PEPPOL_SKIPPED,
+                        $monthsAgo === 0 && $invoiceStatus === 'open' => null,
+                        default => Invoice::PEPPOL_SENT,
+                    },
+                    'peppol_sent_at' => $vatNumber === null ? null : $issuedAt,
                 ]);
             }
         }

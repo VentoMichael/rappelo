@@ -7,6 +7,8 @@ use App\Models\Company;
 use App\Models\Invoice;
 use App\Notifications\Billing\SubscriptionCancelled;
 use App\Services\Billing\BillingProvider;
+use App\Services\Billing\Plan;
+use App\Services\Billing\Pricing;
 use App\Services\Billing\SubscriptionState;
 use App\Services\Billing\SubscriptionStatus;
 use Flux\Flux;
@@ -41,6 +43,29 @@ new #[Title('Abonnement')] class extends Component {
     }
 
     #[Computed]
+    public function pricing(): Pricing
+    {
+        return app(Pricing::class);
+    }
+
+    /**
+     * @return list<Plan>
+     */
+    #[Computed]
+    public function plans(): array
+    {
+        return $this->pricing->plans();
+    }
+
+    #[Computed]
+    public function currentPlan(): ?Plan
+    {
+        $planId = $this->subscription->planId;
+
+        return collect($this->plans)->first(fn (Plan $plan): bool => $plan->id === $planId);
+    }
+
+    #[Computed]
     public function subscription(): SubscriptionStatus
     {
         return $this->billing->storedStatus($this->company);
@@ -63,12 +88,16 @@ new #[Title('Abonnement')] class extends Component {
         return $company->sms_quota > 0 ? (int) min(100, round($company->sms_used_this_month / $company->sms_quota * 100)) : 100;
     }
 
-    public function subscribe(): void
+    public function subscribe(string $planId): void
     {
         abort_unless($this->billing->isConfigured(), 404);
 
+        $plan = $this->pricing->find($planId);
+        abort_if($plan === null, 404);
+
         $this->redirect($this->billing->checkoutUrl(
             $this->company,
+            $plan,
             route('app.subscription', ['paiement' => 'ok']),
             route('app.subscription'),
         ));
@@ -134,7 +163,11 @@ new #[Title('Abonnement')] class extends Component {
         <div class="flex items-start justify-between gap-4">
             <div>
                 <flux:heading size="lg">{{ __('Formule Rappelo') }}</flux:heading>
-                <flux:text>{{ __(':price € HTVA par mois, sans engagement. :quota SMS inclus.', ['price' => config('rappelo.billing.monthly_price'), 'quota' => $this->company->sms_quota]) }}</flux:text>
+                @if ($this->currentPlan)
+                    <flux:text>{{ __('Formule :plan : :price HTVA :interval. :quota SMS inclus par mois.', ['plan' => mb_strtolower($this->currentPlan->label()), 'price' => $this->currentPlan->formattedAmount(), 'interval' => $this->currentPlan->perInterval(), 'quota' => $this->company->sms_quota]) }}</flux:text>
+                @else
+                    <flux:text>{{ __('Sans engagement, mensuel ou annuel. :quota SMS inclus par mois.', ['quota' => $this->company->sms_quota]) }}</flux:text>
+                @endif
             </div>
             <flux:badge :color="$this->company->status->getColor() === 'success' ? 'green' : ($this->company->status->getColor() === 'danger' ? 'red' : 'zinc')">
                 {{ $this->company->status->label() }}
@@ -148,6 +181,14 @@ new #[Title('Abonnement')] class extends Component {
                     {{ __('Abonnez-vous quand vous voulez : vous ne payez rien avant la fin de l\'essai.') }}
                 @endif
             </flux:text>
+        @endif
+
+        @if ($this->subscription->onTrial())
+            <flux:callout variant="success" icon="gift">
+                <flux:callout.text>
+                    {{ __('Mois d\'essai gratuit jusqu\'au :date. Premier prélèvement à cette date, résiliable avant sans rien payer.', ['date' => $this->subscription->trialEndsAt->translatedFormat('j F Y')]) }}
+                </flux:callout.text>
+            </flux:callout>
         @endif
 
         @if ($this->subscription->state === SubscriptionState::Cancelling)
@@ -174,7 +215,32 @@ new #[Title('Abonnement')] class extends Component {
                 @switch($this->subscription->state)
                     @case(SubscriptionState::None)
                     @case(SubscriptionState::Ended)
-                        <flux:button variant="primary" icon="credit-card" wire:click="subscribe">{{ __('S\'abonner') }}</flux:button>
+                        <div class="grid w-full gap-3 sm:grid-cols-2">
+                            @foreach ($this->plans as $plan)
+                                <div wire:key="plan-{{ $plan->id }}" @class(['flex flex-col rounded-xl border p-4', 'border-brand-600 ring-1 ring-brand-600' => $plan->isYearly(), 'border-zinc-200 dark:border-zinc-700' => ! $plan->isYearly()])>
+                                    <div class="flex items-center justify-between gap-2">
+                                        <flux:heading>{{ $plan->label() }}</flux:heading>
+                                        @if ($plan->isYearly() && $plan->savingsComparedTo($this->pricing->monthly()) > 0)
+                                            <flux:badge size="sm" color="green">{{ __(':percent % d\'économie', ['percent' => $plan->savingsComparedTo($this->pricing->monthly())]) }}</flux:badge>
+                                        @endif
+                                    </div>
+                                    <div class="mt-2">
+                                        <span class="text-2xl font-bold">{{ $plan->formattedAmount() }}</span>
+                                        <span class="text-sm text-zinc-500">{{ __('HTVA') }} {{ $plan->perInterval() }}</span>
+                                    </div>
+                                    <flux:text class="mt-1 text-sm">
+                                        @if ($plan->isYearly())
+                                            {{ __('Soit :price par mois, payé en une fois.', ['price' => $plan->formattedMonthlyAmount()]) }}
+                                        @else
+                                            {{ __('Sans engagement, résiliable chaque mois.') }}
+                                        @endif
+                                    </flux:text>
+                                    <flux:button class="mt-4" :variant="$plan->isYearly() ? 'primary' : 'filled'" icon="credit-card" wire:click="subscribe('{{ $plan->id }}')">
+                                        {{ $plan->isYearly() ? __('Choisir l\'annuel') : __('Choisir le mensuel') }}
+                                    </flux:button>
+                                </div>
+                            @endforeach
+                        </div>
                         @break
                     @case(SubscriptionState::Cancelling)
                         <flux:button variant="primary" wire:click="resume">{{ __('Reprendre mon abonnement') }}</flux:button>

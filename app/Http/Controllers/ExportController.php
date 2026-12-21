@@ -14,7 +14,7 @@ class ExportController extends Controller
 {
     public function customers(): StreamedResponse
     {
-        return $this->csv('clients', ['Nom', 'Téléphone', 'E-mail', 'Adresse', 'Code postal', 'Notes', 'Premier contact'], function ($write): void {
+        return $this->csv('clients', [__('Nom'), __('Téléphone'), __('E-mail'), __('Adresse'), __('Code postal'), __('Notes'), __('Premier contact')], function ($write): void {
             Customer::query()->orderBy('name')->lazy()->each(fn (Customer $customer) => $write([
                 $customer->name, $customer->phone, $customer->email, $customer->address,
                 $customer->postcode, $customer->notes, $customer->first_seen_at?->format('Y-m-d H:i'),
@@ -24,10 +24,10 @@ class ExportController extends Controller
 
     public function leads(): StreamedResponse
     {
-        return $this->csv('demandes', ['Date', 'Client', 'Téléphone', 'Intervention', 'Urgent', 'Description', 'Provenance', 'Statut'], function ($write): void {
+        return $this->csv('demandes', [__('Date'), __('Client'), __('Téléphone'), __('Intervention'), __('Urgent'), __('Description'), __('Provenance'), __('Statut')], function ($write): void {
             Lead::query()->with(['customer', 'serviceType'])->latest()->lazy()->each(fn (Lead $lead) => $write([
                 $lead->created_at->format('Y-m-d H:i'), $lead->customer->name, $lead->customer->phone,
-                $lead->title(), $lead->is_urgent ? 'oui' : 'non', $lead->description,
+                $lead->title(), $lead->is_urgent ? __('oui') : __('non'), $lead->description,
                 $lead->source->label(), $lead->status->label(),
             ]));
         });

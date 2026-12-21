@@ -2,7 +2,10 @@
 
 use App\Models\AvailabilityRule;
 use App\Models\Company;
+use App\Services\Peppol\UblInvoice;
+use App\Support\Locales;
 use App\Support\PhoneNumber;
+use Illuminate\Validation\Rule;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +21,11 @@ new #[Title('Réglages')] class extends Component {
     public bool $notifyViaMail = true;
     public string $voiceMessage = '';
     public string $missedCallSms = '';
+    public string $locale = 'fr';
+    public string $vatNumber = '';
+    public string $billingAddress = '';
+    public string $billingPostcode = '';
+    public string $billingCity = '';
     public string $postcodes = '';
     public string $embedDomains = '';
 
@@ -39,6 +47,11 @@ new #[Title('Réglages')] class extends Component {
         $this->notifyViaMail = $company->notify_via_mail;
         $this->voiceMessage = (string) $company->voice_message;
         $this->missedCallSms = (string) $company->missed_call_sms;
+        $this->locale = $company->preferredLocale();
+        $this->vatNumber = (string) $company->vat_number;
+        $this->billingAddress = (string) $company->billing_address;
+        $this->billingPostcode = (string) $company->billing_postcode;
+        $this->billingCity = (string) $company->billing_city;
         $this->postcodes = implode(', ', $company->postcodes ?? []);
         $this->embedDomains = implode(', ', $company->allowed_embed_domains ?? []);
 
@@ -77,6 +90,15 @@ new #[Title('Réglages')] class extends Component {
             }],
             'email' => ['required', 'email', 'max:190'],
             'voiceMessage' => ['nullable', 'string', 'max:500'],
+            'locale' => ['required', Rule::in(Locales::codes())],
+            'vatNumber' => ['nullable', 'string', 'max:20', function (string $attribute, mixed $value, Closure $fail): void {
+                if (filled($value) && UblInvoice::enterpriseNumber((string) $value) === null) {
+                    $fail(__('Numéro de TVA belge invalide (BE0123456789).'));
+                }
+            }],
+            'billingAddress' => ['nullable', 'string', 'max:190'],
+            'billingPostcode' => ['nullable', 'string', 'max:10'],
+            'billingCity' => ['nullable', 'string', 'max:100'],
             'missedCallSms' => ['nullable', 'string', 'max:300', function (string $attribute, mixed $value, Closure $fail): void {
                 if (filled($value) && ! str_contains((string) $value, '{lien}')) {
                     $fail(__('Gardez {lien} dans le message : c\'est le lien vers votre formulaire.'));
@@ -113,7 +135,12 @@ new #[Title('Réglages')] class extends Component {
                 'notify_via_sms' => $this->notifyViaSms,
                 'notify_via_mail' => $this->notifyViaMail,
                 'voice_message' => filled($this->voiceMessage) ? $this->voiceMessage : null,
-                'missed_call_sms' => filled($this->missedCallSms) && trim($this->missedCallSms) !== Company::DEFAULT_MISSED_CALL_SMS ? trim($this->missedCallSms) : null,
+                'locale' => $this->locale,
+                'vat_number' => filled($this->vatNumber) ? 'BE'.UblInvoice::enterpriseNumber($this->vatNumber) : null,
+                'billing_address' => $this->billingAddress ?: null,
+                'billing_postcode' => $this->billingPostcode ?: null,
+                'billing_city' => $this->billingCity ?: null,
+                'missed_call_sms' => filled($this->missedCallSms) && ! in_array(trim($this->missedCallSms), [Company::DEFAULT_MISSED_CALL_SMS, __(Company::DEFAULT_MISSED_CALL_SMS)], true) ? trim($this->missedCallSms) : null,
                 'postcodes' => $this->splitList($this->postcodes) ?: null,
                 'allowed_embed_domains' => array_map(
                     fn (string $domain) => preg_replace('#^https?://|/.*$#', '', $domain),
@@ -174,6 +201,22 @@ new #[Title('Réglages')] class extends Component {
                 <flux:input wire:model="phone" type="tel" :label="__('Votre GSM')" :description="__('Affiché pour les urgences.')" required />
                 <flux:input wire:model="email" type="email" :label="__('E-mail des notifications')" required />
             </div>
+            <flux:select wire:model="locale" :label="__('Langue de vos clients')" :description="__('Langue du message vocal, du SMS et du formulaire quand le client n\'en choisit pas une autre.')">
+                @foreach (Locales::SUPPORTED as $code => $language)
+                    <flux:select.option :value="$code">{{ $language }}</flux:select.option>
+                @endforeach
+            </flux:select>
+        </flux:card>
+
+        <flux:card class="space-y-4">
+            <flux:heading>{{ __('Facturation') }}</flux:heading>
+            <flux:text>{{ __('Vos factures Rappelo vous sont envoyées par Peppol, comme l\'exige la loi belge. Indiquez votre numéro de TVA.') }}</flux:text>
+            <flux:input wire:model="vatNumber" :label="__('N° de TVA')" placeholder="BE0123456789" />
+            <flux:input wire:model="billingAddress" :label="__('Adresse')" />
+            <div class="grid gap-4 sm:grid-cols-2">
+                <flux:input wire:model="billingPostcode" :label="__('Code postal')" />
+                <flux:input wire:model="billingCity" :label="__('Localité')" />
+            </div>
         </flux:card>
 
         <flux:card class="space-y-4">
@@ -188,9 +231,9 @@ new #[Title('Réglages')] class extends Component {
                 <flux:heading>{{ __('Horaires') }}</flux:heading>
                 <flux:text class="mt-1">{{ __('Ils servent à annoncer au client quand vous répondrez, et à suggérer des créneaux.') }}</flux:text>
             </div>
-            @foreach (\App\Models\AvailabilityRule::WEEKDAYS as $weekday => $label)
+            @foreach (array_keys(\App\Models\AvailabilityRule::WEEKDAYS) as $weekday)
                 <div wire:key="day-{{ $weekday }}" class="grid grid-cols-[7rem_1fr_1fr] items-center gap-3">
-                    <flux:checkbox wire:model.live="hours.{{ $weekday }}.open" :label="$label" />
+                    <flux:checkbox wire:model.live="hours.{{ $weekday }}.open" :label="ucfirst(now()->isoWeekday($weekday)->translatedFormat('l'))" />
                     @if ($hours[$weekday]['open'])
                         <flux:input type="time" wire:model="hours.{{ $weekday }}.start" size="sm" :aria-label="__('Début')" />
                         <flux:input type="time" wire:model="hours.{{ $weekday }}.end" size="sm" :aria-label="__('Fin')" />
@@ -237,7 +280,7 @@ new #[Title('Réglages')] class extends Component {
         <flux:card class="space-y-4">
             <flux:heading>{{ __('SMS envoyé à l\'appelant') }}</flux:heading>
             <flux:textarea wire:model.live.debounce.400ms="missedCallSms" rows="3" :label="__('Votre texte')"
-                           :placeholder="App\Models\Company::DEFAULT_MISSED_CALL_SMS"
+                           :placeholder="__(App\Models\Company::DEFAULT_MISSED_CALL_SMS)"
                            :description="__('{entreprise} est remplacé par votre nom, {lien} par le lien de votre formulaire. Laissez vide pour garder le texte proposé.')" />
             <div class="rounded-lg bg-zinc-100 p-3 text-sm dark:bg-zinc-700">
                 <div class="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ __('Aperçu') }}</div>

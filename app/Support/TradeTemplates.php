@@ -54,10 +54,28 @@ class TradeTemplates
     ];
 
     /**
+     * Trade names in the current language, keyed by trade.
+     *
      * @return array<string, string>
      */
     public static function options(): array
     {
-        return array_map(fn (array $trade) => $trade['label'], self::TRADES);
+        return array_map(fn (array $trade): string => Locales::text($trade['label']), self::TRADES);
+    }
+
+    /**
+     * The trade's ready-made service types, written in the current language.
+     *
+     * @return list<array{label: string, duration_minutes: int, is_urgent_allowed: bool, triage_questions: list<string>|null}>
+     */
+    public static function serviceTypes(string $trade): array
+    {
+        return array_values(array_map(fn (array $serviceType): array => [
+            ...$serviceType,
+            'label' => Locales::text($serviceType['label']),
+            'triage_questions' => $serviceType['triage_questions'] === null
+                ? null
+                : array_map(fn (string $question): string => Locales::text($question), $serviceType['triage_questions']),
+        ], self::TRADES[$trade]['service_types'] ?? []));
     }
 }

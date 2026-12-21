@@ -34,10 +34,10 @@ class LeadReceived extends CompanyNotification
         $company = $this->company();
 
         if ($this->lead->is_urgent) {
-            return sprintf('Bien reçu. Pour une urgence, appelez directement %s au %s.', $company->name, $company->formattedPhone());
+            return __('Bien reçu. Pour une urgence, appelez directement :company au :phone.', ['company' => $company->name, 'phone' => $company->formattedPhone()]);
         }
 
-        return 'Bien reçu. '.$company->responsePromise();
+        return __('Bien reçu. :promise', ['promise' => $company->responsePromise()]);
     }
 
     public function toSms(object $notifiable): SmsMessage
@@ -45,7 +45,7 @@ class LeadReceived extends CompanyNotification
         return new SmsMessage(
             $this->company(),
             'customer_lead_received',
-            $this->company()->name.' : '.$this->text().' Suivi : '.$this->lead->trackingUrl(),
+            __(':company : :text Suivi : :url', ['company' => $this->company()->name, 'text' => $this->text(), 'url' => $this->lead->trackingUrl()]),
             $this->lead,
         );
     }
@@ -53,11 +53,11 @@ class LeadReceived extends CompanyNotification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Demande bien reçue – '.$this->company()->name)
-            ->greeting('Bonjour,')
+            ->subject(__('Demande bien reçue – :company', ['company' => $this->company()->name]))
+            ->greeting(__('Bonjour,'))
             ->line($this->text())
-            ->action('Suivre ma demande', $this->lead->trackingUrl())
-            ->line('En cas de danger immédiat : 112.')
+            ->action(__('Suivre ma demande'), $this->lead->trackingUrl())
+            ->line(__('En cas de danger immédiat : 112.'))
             ->salutation($this->company()->name);
     }
 }

@@ -15,10 +15,10 @@ new #[Title('Demandes')] class extends Component {
      * Filter keys mapped to the lead statuses they show.
      */
     public const FILTERS = [
-        'nouvelles' => ['label' => 'Nouvelles', 'statuses' => [LeadStatus::New, LeadStatus::CallingBack]],
-        'attente' => ['label' => 'En attente du client', 'statuses' => [LeadStatus::SlotsProposed]],
-        'confirmees' => ['label' => 'Confirmées', 'statuses' => [LeadStatus::Confirmed]],
-        'toutes' => ['label' => 'Toutes', 'statuses' => []],
+        'nouvelles' => ['statuses' => [LeadStatus::New, LeadStatus::CallingBack]],
+        'attente' => ['statuses' => [LeadStatus::SlotsProposed]],
+        'confirmees' => ['statuses' => [LeadStatus::Confirmed]],
+        'toutes' => ['statuses' => []],
     ];
 
     #[Url]
@@ -73,6 +73,16 @@ new #[Title('Demandes')] class extends Component {
             ->all();
     }
 
+    public function filterLabel(string $filter): string
+    {
+        return match ($filter) {
+            'nouvelles' => __('Nouvelles'),
+            'attente' => __('En attente du client'),
+            'confirmees' => __('Confirmées'),
+            default => __('Toutes'),
+        };
+    }
+
     public function formatPhone(?string $phone): string
     {
         return PhoneNumber::format($phone);
@@ -105,7 +115,7 @@ new #[Title('Demandes')] class extends Component {
     <div class="-mx-1 flex gap-2 overflow-x-auto px-1 pb-1">
         @foreach ($this::FILTERS as $key => $definition)
             <flux:button wire:key="filter-{{ $key }}" size="sm" :variant="$filter === $key ? 'primary' : 'outline'" wire:click="$set('filter', '{{ $key }}')">
-                {{ $definition['label'] }} <span class="ms-1 opacity-70">{{ $this->counts[$key] }}</span>
+                {{ $this->filterLabel($key) }} <span class="ms-1 opacity-70">{{ $this->counts[$key] }}</span>
             </flux:button>
         @endforeach
     </div>
@@ -132,7 +142,7 @@ new #[Title('Demandes')] class extends Component {
                     <p class="mt-1 line-clamp-2 text-sm text-zinc-600 dark:text-zinc-300">{{ $lead->description }}</p>
                     <p class="mt-2 text-xs text-zinc-500">
                         {{ $lead->customer->postcode }}
-                        @if ($lead->photos_count) · {{ $lead->photos_count }} {{ __('photo(s)') }} @endif
+                        @if ($lead->photos_count) · {{ __(':count photo(s)', ['count' => $lead->photos_count]) }} @endif
                         · {{ $lead->source->label() }}
                     </p>
                 </a>

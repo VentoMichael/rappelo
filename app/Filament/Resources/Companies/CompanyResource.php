@@ -4,6 +4,8 @@ namespace App\Filament\Resources\Companies;
 
 use App\Filament\Resources\Companies\Pages\EditCompany;
 use App\Filament\Resources\Companies\Pages\ListCompanies;
+use App\Filament\Resources\Companies\RelationManagers\AvailabilityRulesRelationManager;
+use App\Filament\Resources\Companies\RelationManagers\ServiceTypesRelationManager;
 use App\Filament\Resources\Companies\Schemas\CompanyForm;
 use App\Filament\Resources\Companies\Tables\CompaniesTable;
 use App\Models\Company;
@@ -21,15 +23,21 @@ class CompanyResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedWrenchScrewdriver;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Artisans';
-
-    protected static ?string $modelLabel = 'artisan';
-
-    protected static ?string $pluralModelLabel = 'artisans';
+    protected static string|UnitEnum|null $navigationGroup = 'artisans';
 
     protected static ?string $recordTitleAttribute = 'name';
 
     protected static ?int $navigationSort = 1;
+
+    public static function getModelLabel(): string
+    {
+        return __('artisan');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('artisans');
+    }
 
     public static function form(Schema $schema): Schema
     {
@@ -54,6 +62,14 @@ class CompanyResource extends Resource
                 'leads as leads_this_month' => fn (Builder $query) => $query->withoutGlobalScopes()->where('created_at', '>=', $startOfMonth),
             ])
             ->withMax('billingInvoices as last_paid_at', 'paid_at');
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            ServiceTypesRelationManager::class,
+            AvailabilityRulesRelationManager::class,
+        ];
     }
 
     public static function canCreate(): bool

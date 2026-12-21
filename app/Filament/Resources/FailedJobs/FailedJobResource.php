@@ -17,13 +17,19 @@ class FailedJobResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedExclamationTriangle;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Système';
-
-    protected static ?string $modelLabel = 'tâche en échec';
-
-    protected static ?string $pluralModelLabel = 'tâches en échec';
+    protected static string|UnitEnum|null $navigationGroup = 'system';
 
     protected static ?int $navigationSort = 2;
+
+    public static function getModelLabel(): string
+    {
+        return __('tâche en échec');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('tâches en échec');
+    }
 
     public static function getNavigationBadge(): ?string
     {

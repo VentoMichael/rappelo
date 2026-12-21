@@ -24,19 +24,19 @@ class RescheduleRequested extends CompanyNotification
 
     private function text(): string
     {
-        return $this->lead->customer->name.' souhaite déplacer son rendez-vous. Proposez-lui de nouveaux créneaux.';
+        return __(':customer souhaite déplacer son rendez-vous. Proposez-lui de nouveaux créneaux.', ['customer' => $this->lead->customer->name]);
     }
 
     public function toSms(object $notifiable): SmsMessage
     {
-        return new SmsMessage($this->company(), 'artisan_reschedule_requested', 'Rappelo : '.$this->text().' '.MagicLink::forLead($this->lead), $this->lead);
+        return new SmsMessage($this->company(), 'artisan_reschedule_requested', __('Rappelo : :text :url', ['text' => $this->text(), 'url' => MagicLink::forLead($this->lead)]), $this->lead);
     }
 
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Rendez-vous à déplacer : '.$this->lead->customer->name)
+            ->subject(__('Rendez-vous à déplacer : :customer', ['customer' => $this->lead->customer->name]))
             ->line($this->text())
-            ->action('Proposer des créneaux', MagicLink::forLead($this->lead));
+            ->action(__('Proposer des créneaux'), MagicLink::forLead($this->lead));
     }
 }

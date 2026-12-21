@@ -22,5 +22,10 @@ class InvoiceData
         public readonly ?CarbonImmutable $issuedAt,
         public readonly ?CarbonImmutable $paidAt,
         public readonly ?string $pdfUrl,
+        public readonly ?string $hostedInvoiceUrl = null,
+        public readonly ?string $buyerName = null,
+        public readonly ?string $buyerVatNumber = null,
+        /** @var array{line1?: string|null, line2?: string|null, postcode?: string|null, city?: string|null, country?: string|null}|null */
+        public readonly ?array $buyerAddress = null,
     ) {}
 }

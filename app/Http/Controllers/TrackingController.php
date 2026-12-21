@@ -7,9 +7,11 @@ use App\Actions\Leads\RequestReschedule;
 use App\Enums\AppointmentStatus;
 use App\Enums\LeadStatus;
 use App\Models\Lead;
+use App\Support\Locales;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\App;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -39,7 +41,7 @@ class TrackingController extends Controller
             return $this->page($request, $lead->fresh(), $exception->validator->errors()->first(), 422);
         }
 
-        return redirect()->route('tracking.show', ['token' => $token, 'info' => 'confirme']);
+        return $this->backToPage($token, 'confirme');
     }
 
     public function confirmPresence(string $token): RedirectResponse
@@ -51,7 +53,7 @@ class TrackingController extends Controller
 
         $appointment->update(['customer_confirmed_at' => now()]);
 
-        return redirect()->route('tracking.show', ['token' => $token, 'info' => 'presence']);
+        return $this->backToPage($token, 'presence');
     }
 
     public function reschedule(string $token, RequestReschedule $requestReschedule): RedirectResponse
@@ -62,16 +64,37 @@ class TrackingController extends Controller
 
         $requestReschedule->handle($lead);
 
-        return redirect()->route('tracking.show', ['token' => $token, 'info' => 'deplacement']);
+        return $this->backToPage($token, 'deplacement');
     }
 
+    /**
+     * The client sees their page in the language they used on the form,
+     * unless they picked another one with ?lang= (kept in forms as a hidden input).
+     */
     private function lead(string $token): Lead
     {
-        return Lead::query()
+        $lead = Lead::query()
             ->withoutGlobalScopes()
             ->where('public_token', $token)
-            ->with(['company', 'serviceType', 'slotProposals', 'appointment'])
+            ->with(['company', 'customer', 'serviceType', 'slotProposals', 'appointment'])
             ->firstOrFail();
+
+        if (! Locales::isSupported(request()->input('lang'))) {
+            App::setLocale($lead->customer->preferredLocale());
+        }
+
+        return $lead;
+    }
+
+    private function backToPage(string $token, string $info): RedirectResponse
+    {
+        $language = request()->input('lang');
+
+        return redirect()->route('tracking.show', array_filter([
+            'token' => $token,
+            'info' => $info,
+            'lang' => Locales::isSupported($language) ? $language : null,
+        ]));
     }
 
     private function page(Request $request, Lead $lead, ?string $error = null, int $status = 200): Response
@@ -80,7 +103,7 @@ class TrackingController extends Controller
             'lead' => $lead,
             'company' => $lead->company,
             'isNew' => $request->boolean('nouveau'),
-            'notice' => self::NOTICES[$request->query('info')] ?? null,
+            'notice' => isset(self::NOTICES[$request->query('info')]) ? __(self::NOTICES[$request->query('info')]) : null,
             'error' => $error,
         ]), $status);
     }

@@ -23,14 +23,14 @@ class LeadDeclined extends CompanyNotification
 
     public function toSms(object $notifiable): SmsMessage
     {
-        return new SmsMessage($this->company(), 'customer_lead_declined', $this->company()->name.' : '.$this->lead->decline_message, $this->lead);
+        return new SmsMessage($this->company(), 'customer_lead_declined', __(':company : :message', ['company' => $this->company()->name, 'message' => $this->lead->decline_message]), $this->lead);
     }
 
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Votre demande – '.$this->company()->name)
-            ->greeting('Bonjour,')
+            ->subject(__('Votre demande – :company', ['company' => $this->company()->name]))
+            ->greeting(__('Bonjour,'))
             ->line((string) $this->lead->decline_message)
             ->salutation($this->company()->name);
     }

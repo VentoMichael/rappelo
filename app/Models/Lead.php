@@ -126,6 +126,6 @@ class Lead extends Model
 
     public function title(): string
     {
-        return $this->serviceType->label ?? 'Demande';
+        return $this->serviceType->label ?? __('Demande');
     }
 }

@@ -4,8 +4,10 @@ namespace App\Http\Controllers;
 
 use App\Jobs\HandleMissedCall;
 use App\Models\Company;
+use App\Support\Locales;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
+use Illuminate\Support\Facades\App;
 
 /**
  * Twilio calls this when a call the artisan did not answer is forwarded to
@@ -20,10 +22,15 @@ class VoiceWebhookController extends Controller
             HandleMissedCall::dispatch($company, $request->input('From'), (string) $request->input('CallSid'));
         }
 
+        $locale = $company->preferredLocale();
+        $voice = Locales::voice($locale);
+        App::setLocale($locale);
+
         return response()
             ->view('webhooks.voice', [
                 'message' => $company->spokenMessage(),
-                'voice' => config('rappelo.voice'),
+                'voice' => $voice['voice'],
+                'language' => $voice['language'],
             ])
             ->header('Content-Type', 'text/xml');
     }

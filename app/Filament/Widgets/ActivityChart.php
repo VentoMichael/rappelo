@@ -11,13 +11,16 @@ use Illuminate\Database\Eloquent\Model;
 
 class ActivityChart extends ChartWidget
 {
-    protected ?string $heading = 'Activité des 30 derniers jours';
-
     protected static ?int $sort = 2;
 
     protected int|string|array $columnSpan = 'full';
 
     protected ?string $maxHeight = '280px';
+
+    public function getHeading(): string
+    {
+        return __('Activité des 30 derniers jours');
+    }
 
     protected function getData(): array
     {
@@ -31,14 +34,14 @@ class ActivityChart extends ChartWidget
         return [
             'datasets' => [
                 [
-                    'label' => 'Demandes',
+                    'label' => __('Demandes'),
                     'data' => $this->dailyCounts(Lead::query(), $days),
                     'borderColor' => '#2563eb',
                     'backgroundColor' => 'rgba(37, 99, 235, 0.1)',
                     'fill' => true,
                 ],
                 [
-                    'label' => 'Appels manqués',
+                    'label' => __('Appels manqués'),
                     'data' => $this->dailyCounts(Call::query(), $days),
                     'borderColor' => '#f59e0b',
                     'backgroundColor' => 'rgba(245, 158, 11, 0.1)',

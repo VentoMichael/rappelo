@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\Companies\Schemas;
 
 use App\Enums\CompanyStatus;
+use App\Services\Peppol\UblInvoice;
+use App\Support\Locales;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -18,41 +20,62 @@ class CompanyForm
     {
         return $schema
             ->components([
-                Section::make('Entreprise')
+                Section::make(__('Entreprise'))
                     ->columns(2)
                     ->schema([
-                        TextInput::make('name')->label('Nom')->required()->maxLength(120),
+                        TextInput::make('name')->label(__('Nom'))->required()->maxLength(120),
                         TextInput::make('slug')
-                            ->label('Adresse du formulaire (/d/…)')
+                            ->label(__('Adresse du formulaire (/d/…)'))
                             ->required()
                             ->alphaDash()
                             ->unique(ignoreRecord: true),
-                        TextInput::make('phone')->label('GSM')->tel()->required(),
-                        TextInput::make('email')->label('E-mail')->email()->required(),
-                        Toggle::make('accepts_urgent')->label('Accepte les urgences'),
+                        TextInput::make('phone')->label(__('GSM'))->tel()->required(),
+                        TextInput::make('email')->label(__('E-mail'))->email()->required(),
+                        Select::make('locale')
+                            ->label(__('Langue'))
+                            ->helperText(__('Langue des messages de l\'artisan et, par défaut, de ses clients.'))
+                            ->options(Locales::SUPPORTED)
+                            ->required(),
+                        Toggle::make('accepts_urgent')->label(__('Accepte les urgences')),
                     ]),
-                Section::make('Téléphonie')
+                Section::make(__('Facturation'))
+                    ->description(__('Nécessaire pour envoyer les factures via Peppol.'))
+                    ->columns(2)
+                    ->schema([
+                        TextInput::make('vat_number')
+                            ->label(__('N° de TVA'))
+                            ->placeholder('BE0123456789')
+                            ->rule(fn () => function (string $attribute, mixed $value, \Closure $fail): void {
+                                if (filled($value) && UblInvoice::enterpriseNumber((string) $value) === null) {
+                                    $fail(__('Numéro de TVA belge invalide (BE0123456789).'));
+                                }
+                            }),
+                        TextInput::make('billing_address')->label(__('Adresse')),
+                        TextInput::make('billing_postcode')->label(__('Code postal')),
+                        TextInput::make('billing_city')->label(__('Localité')),
+                    ]),
+                Section::make(__('Téléphonie'))
                     ->columns(2)
                     ->schema([
                         TextInput::make('twilio_number')
-                            ->label('Numéro Rappelo (Twilio, format +32…)')
+                            ->label(__('Numéro Rappelo (Twilio, format +32…)'))
                             ->regex('/^\+\d{8,15}$/')
                             ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->whereNotNull('twilio_number'))
-                            ->helperText('Webhook voix Twilio : '.url('/webhooks/voice').'/{id}'),
-                        TextInput::make('sms_quota')->label('SMS par mois')->numeric()->integer()->minValue(0)->required(),
-                        TextInput::make('sms_daily_cap')->label('Plafond SMS par jour')->numeric()->integer()->minValue(0)->required(),
-                        TextInput::make('sms_used_this_month')->label('SMS utilisés ce mois')->disabled()->dehydrated(false),
-                        Textarea::make('voice_message')->label('Message vocal')->rows(3)->columnSpanFull(),
+                            ->helperText(__('Webhook voix Twilio : :url', ['url' => url('/webhooks/voice').'/{id}'])),
+                        TextInput::make('sms_quota')->label(__('SMS par mois'))->numeric()->integer()->minValue(0)->required(),
+                        TextInput::make('sms_daily_cap')->label(__('Plafond SMS par jour'))->numeric()->integer()->minValue(0)->required(),
+                        TextInput::make('sms_used_this_month')->label(__('SMS utilisés ce mois'))->disabled()->dehydrated(false),
+                        Textarea::make('voice_message')->label(__('Message vocal'))->rows(3)->columnSpanFull(),
                     ]),
-                Section::make('Abonnement')
+                Section::make(__('Abonnement'))
                     ->columns(2)
                     ->schema([
-                        Select::make('status')->label('Statut')->options(CompanyStatus::class)->required(),
-                        DateTimePicker::make('trial_ends_at')->label('Fin d\'essai'),
-                        DateTimePicker::make('grace_ends_at')->label('Fin du délai de grâce'),
-                        DateTimePicker::make('suspended_at')->label('Suspendu le'),
-                        DateTimePicker::make('cancelled_at')->label('Résilié le'),
-                        TextInput::make('stripe_id')->label('Client Stripe')->disabled()->dehydrated(false),
+                        Select::make('status')->label(__('Statut'))->options(CompanyStatus::class)->required(),
+                        DateTimePicker::make('trial_ends_at')->label(__('Fin d\'essai')),
+                        DateTimePicker::make('grace_ends_at')->label(__('Fin du délai de grâce')),
+                        DateTimePicker::make('suspended_at')->label(__('Suspendu le')),
+                        DateTimePicker::make('cancelled_at')->label(__('Résilié le')),
+                        TextInput::make('stripe_id')->label(__('Client Stripe'))->disabled()->dehydrated(false),
                     ]),
             ]);
     }

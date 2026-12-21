@@ -27,7 +27,7 @@ class CompanyFactory extends Factory
             'twilio_number' => null,
             'accepts_urgent' => true,
             'status' => CompanyStatus::Trialing,
-            'trial_ends_at' => now()->addDays(60),
+            'trial_ends_at' => now()->addDays(config('rappelo.trial_days')),
             'sms_quota' => 100,
             'sms_used_this_month' => 0,
             'sms_daily_cap' => 30,

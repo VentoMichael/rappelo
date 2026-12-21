@@ -16,12 +16,12 @@ enum CallStatus: string implements HasLabel
     public function label(): string
     {
         return match ($this) {
-            self::Received => 'Reçu',
-            self::Texted => 'SMS envoyé',
-            self::NotTexted => 'À rappeler',
-            self::AlreadyTexted => 'Déjà contacté (24 h)',
-            self::Blocked => 'SMS bloqué',
-            self::Converted => 'Demande reçue',
+            self::Received => __('Reçu'),
+            self::Texted => __('SMS envoyé'),
+            self::NotTexted => __('À rappeler'),
+            self::AlreadyTexted => __('Déjà contacté (24 h)'),
+            self::Blocked => __('SMS bloqué'),
+            self::Converted => __('Demande reçue'),
         };
     }
 

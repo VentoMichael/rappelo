@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Models\Concerns\BelongsToCompany;
 use App\Support\PhoneNumber;
 use Database\Factories\CustomerFactory;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -20,11 +21,12 @@ use Illuminate\Support\Carbon;
  * @property string|null $email
  * @property string|null $address
  * @property string|null $postcode
+ * @property string|null $locale
  * @property string|null $notes
  * @property Carbon|null $first_seen_at
  */
-#[Fillable(['company_id', 'name', 'phone', 'email', 'address', 'postcode', 'notes', 'first_seen_at'])]
-class Customer extends Model
+#[Fillable(['company_id', 'name', 'phone', 'email', 'address', 'postcode', 'locale', 'notes', 'first_seen_at'])]
+class Customer extends Model implements HasLocalePreference
 {
     /** @use HasFactory<CustomerFactory> */
     use BelongsToCompany, HasFactory, Notifiable;
@@ -32,6 +34,14 @@ class Customer extends Model
     /**
      * @return array<string, string>
      */
+    /**
+     * The language the client used on the form, else the artisan's.
+     */
+    public function preferredLocale(): string
+    {
+        return $this->locale ?? $this->company->preferredLocale();
+    }
+
     protected function casts(): array
     {
         return [

@@ -6,9 +6,12 @@ use App\Enums\AppointmentStatus;
 use App\Enums\CompanyStatus;
 use App\Enums\LeadSource;
 use App\Enums\MessageStatus;
+use App\Services\Peppol\UblInvoice;
+use App\Support\Locales;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Database\Factories\CompanyFactory;
+use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -23,6 +26,11 @@ use Laravel\Cashier\Billable;
  * @property string $slug
  * @property string $phone
  * @property string $email
+ * @property string $locale
+ * @property string|null $vat_number
+ * @property string|null $billing_address
+ * @property string|null $billing_postcode
+ * @property string|null $billing_city
  * @property string|null $twilio_number
  * @property string|null $voice_message
  * @property list<string>|null $postcodes
@@ -47,8 +55,9 @@ use Laravel\Cashier\Billable;
     'accepts_urgent', 'notify_via_sms', 'notify_via_mail', 'status', 'trial_ends_at',
     'grace_ends_at', 'suspended_at', 'sms_quota', 'sms_used_this_month', 'sms_daily_cap',
     'allowed_embed_domains', 'cancelled_at', 'data_purged_at', 'missed_call_sms',
+    'locale', 'vat_number', 'billing_address', 'billing_postcode', 'billing_city',
 ])]
-class Company extends Model
+class Company extends Model implements HasLocalePreference
 {
     public const DEFAULT_MISSED_CALL_SMS = 'Bonjour, ici {entreprise}. Je suis sur chantier et je n\'ai pas pu décrocher. Décrivez votre demande ici, avec une photo si possible : {lien}. Je vous réponds dès que possible.';
 
@@ -63,6 +72,7 @@ class Company extends Model
      * @var array<string, mixed>
      */
     protected $attributes = [
+        'locale' => 'fr',
         'accepts_urgent' => true,
         'notify_via_sms' => true,
         'notify_via_mail' => true,
@@ -202,11 +212,42 @@ class Company extends Model
     }
 
     /**
+     * Languages for Stripe's checkout and invoices.
+     *
      * @return list<string>
      */
     public function preferredLocales(): array
     {
-        return ['fr-BE', 'fr'];
+        return [$this->locale.'-BE', $this->locale];
+    }
+
+    /**
+     * Language of the e-mails and SMS the artisan receives, and the default
+     * language of the messages sent to their clients.
+     */
+    public function preferredLocale(): string
+    {
+        return $this->locale ?: Locales::DEFAULT;
+    }
+
+    /**
+     * @return array{line1: string|null, postcode: string|null, city: string|null, country: string}|null
+     */
+    public function billingAddressLines(): ?array
+    {
+        if (blank($this->billing_address) && blank($this->billing_city)) {
+            return null;
+        }
+
+        return ['line1' => $this->billing_address, 'postcode' => $this->billing_postcode, 'city' => $this->billing_city, 'country' => 'BE'];
+    }
+
+    /**
+     * Belgian enterprise number (10 digits), used as the Peppol address.
+     */
+    public function enterpriseNumber(): ?string
+    {
+        return UblInvoice::enterpriseNumber($this->vat_number);
     }
 
     /**
@@ -254,7 +295,7 @@ class Company extends Model
         $rules = $this->availabilityRules->sortBy('start_time');
 
         if ($rules->isEmpty()) {
-            return 'Je vous réponds dès que possible.';
+            return __('Je vous réponds dès que possible.');
         }
 
         foreach (range(0, 7) as $offset) {
@@ -265,22 +306,22 @@ class Company extends Model
                 $closesAt = $day->setTimeFromTimeString($rule->end_time);
 
                 if ($offset === 0 && $at->between($opensAt, $closesAt)) {
-                    return 'Je vous réponds dès que possible aujourd\'hui.';
+                    return __('Je vous réponds dès que possible aujourd\'hui.');
                 }
 
                 if ($opensAt->greaterThan($at)) {
-                    $when = match ($offset) {
-                        0 => 'aujourd\'hui',
-                        1 => 'demain',
-                        default => $opensAt->translatedFormat('l'),
-                    };
+                    $time = $opensAt->format('G\hi');
 
-                    return sprintf('Je vous réponds %s à partir de %s.', $when, $opensAt->format('G\hi'));
+                    return match ($offset) {
+                        0 => __('Je vous réponds aujourd\'hui à partir de :time.', ['time' => $time]),
+                        1 => __('Je vous réponds demain à partir de :time.', ['time' => $time]),
+                        default => __('Je vous réponds :day à partir de :time.', ['day' => $opensAt->translatedFormat('l'), 'time' => $time]),
+                    };
                 }
             }
         }
 
-        return 'Je vous réponds dès que possible.';
+        return __('Je vous réponds dès que possible.');
     }
 
     /**
@@ -335,14 +376,14 @@ class Company extends Model
     public function spokenMessage(): string
     {
         if (! $this->isOperational()) {
-            return sprintf('Bonjour, vous êtes bien chez %s. Vous pouvez rappeler le %s. Au revoir.', $this->name, $this->formattedPhone());
+            return __('Bonjour, vous êtes bien chez :name. Vous pouvez rappeler le :phone. Au revoir.', ['name' => $this->name, 'phone' => $this->formattedPhone()]);
         }
 
         $message = filled($this->voice_message)
             ? $this->voice_message
-            : sprintf('Bonjour, vous êtes bien chez %s. Je suis sur chantier et je ne peux pas décrocher. Vous allez recevoir un SMS avec un lien pour décrire votre demande. Je vous réponds dès que possible.', $this->name);
+            : __('Bonjour, vous êtes bien chez :name. Je suis sur chantier et je ne peux pas décrocher. Vous allez recevoir un SMS avec un lien pour décrire votre demande. Je vous réponds dès que possible.', ['name' => $this->name]);
 
-        return $message.' '.config('rappelo.safety_message');
+        return $message.' '.__(config('rappelo.safety_message'));
     }
 
     /**
@@ -352,12 +393,12 @@ class Company extends Model
      */
     public function missedCallSms(string $formUrl): string
     {
-        $template = filled($this->missed_call_sms) ? $this->missed_call_sms : self::DEFAULT_MISSED_CALL_SMS;
+        $template = filled($this->missed_call_sms) ? $this->missed_call_sms : Locales::text(self::DEFAULT_MISSED_CALL_SMS);
 
         $message = strtr($template, ['{entreprise}' => $this->name, '{lien}' => $formUrl]);
 
         if (! str_contains($message, '112')) {
-            $message .= ' '.self::SMS_SAFETY_REMINDER;
+            $message .= ' '.Locales::text(self::SMS_SAFETY_REMINDER);
         }
 
         return $message;

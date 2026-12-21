@@ -27,34 +27,74 @@ return [
     */
     'sms_cost' => (float) env('RAPPELO_SMS_COST', 0.08),
 
-    'voice' => env('RAPPELO_TTS_VOICE', 'Polly.Lea'),
-
+    /*
+    | Spoken after the artisan's voice message (translated in lang/*.json).
+    */
     'safety_message' => 'En cas de danger immédiat, appelez le 112. Pour une odeur de gaz, appelez le 0800 87 087 en Wallonie, le 0800 19 400 à Bruxelles ou le 0800 65 065 en Flandre.',
 
     /*
-    | Trial length for new artisans, in days.
+    | Trial length for new artisans, in days. When they subscribe during the trial,
+    | Stripe starts billing only when it ends.
     */
-    'trial_days' => (int) env('RAPPELO_TRIAL_DAYS', 60),
+    'trial_days' => (int) env('RAPPELO_TRIAL_DAYS', 30),
 
     'grace_days' => 7,
+
+    /*
+    |--------------------------------------------------------------------------
+    | Peppol e-invoicing
+    |--------------------------------------------------------------------------
+    |
+    | Belgian B2B invoices must go through Peppol. Each Stripe invoice is turned
+    | into a UBL (Peppol BIS Billing 3.0) file and handed to an access point.
+    | driver: "log" stores the UBL file in storage/app/private/peppol without
+    | sending it (demo); "billit" sends it through Billit (https://www.billit.be).
+    | seller: Rappelo's own company details, printed as the supplier.
+    |
+    */
+
+    'peppol' => [
+        'driver' => env('RAPPELO_PEPPOL_DRIVER', 'log'),
+
+        'seller' => [
+            'name' => env('RAPPELO_SELLER_NAME', 'Rappelo'),
+            'vat_number' => env('RAPPELO_SELLER_VAT'),
+            'address' => env('RAPPELO_SELLER_ADDRESS'),
+            'postcode' => env('RAPPELO_SELLER_POSTCODE'),
+            'city' => env('RAPPELO_SELLER_CITY'),
+            'email' => env('RAPPELO_SELLER_EMAIL'),
+            'iban' => env('RAPPELO_SELLER_IBAN'),
+        ],
+
+        'billit' => [
+            'url' => env('BILLIT_URL', 'https://api.sandbox.billit.be'),
+            'api_key' => env('BILLIT_API_KEY'),
+            'party_id' => env('BILLIT_PARTY_ID'),
+            'api_key_header' => env('BILLIT_API_KEY_HEADER', 'ApiKey'),
+            'party_id_header' => env('BILLIT_PARTY_ID_HEADER', 'PartyID'),
+        ],
+    ],
 
     /*
     |--------------------------------------------------------------------------
     | Billing
     |--------------------------------------------------------------------------
     |
-    | price: the Stripe Price id of the monthly subscription.
+    | product: the Stripe Product id. Its active monthly and yearly prices are
+    | offered to artisans (free prices, such as a 0 € trial price, are ignored).
+    | price: the preferred price, or the only one when no product is set.
     | tax_rate: the Stripe Tax Rate id for Belgian VAT (21 %), added to every invoice.
-    | monthly_price: the price excluding VAT, in euros, shown to artisans and
-    | used for the monthly recurring revenue in the admin.
-    | Online payment stays hidden until the Stripe keys and price are set.
+    | monthly_price: the monthly price excluding VAT, in euros, shown when
+    | Stripe is not configured or does not answer.
+    | Online payment stays hidden until the Stripe keys and a product or price are set.
     |
     */
 
     'billing' => [
+        'product' => env('STRIPE_PRODUCT'),
         'price' => env('STRIPE_PRICE'),
         'tax_rate' => env('STRIPE_TAX_RATE'),
-        'monthly_price' => (float) env('RAPPELO_MONTHLY_PRICE', 29),
+        'monthly_price' => (float) env('RAPPELO_MONTHLY_PRICE', 29.90),
         'sync_days' => 35,
     ],
 

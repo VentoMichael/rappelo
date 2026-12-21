@@ -11,9 +11,9 @@ enum AppointmentStatus: string
     public function label(): string
     {
         return match ($this) {
-            self::Confirmed => 'Confirmé',
-            self::Cancelled => 'Annulé',
-            self::Done => 'Terminé',
+            self::Confirmed => __('Confirmé'),
+            self::Cancelled => __('Annulé'),
+            self::Done => __('Terminé'),
         };
     }
 }

@@ -27,16 +27,16 @@ class MissedCallTexted extends CompanyNotification
         return new SmsMessage(
             $this->company(),
             'artisan_missed_call_texted',
-            'Rappelo : appel manqué de '.PhoneNumber::format($this->call->from_number).', SMS envoyé. Vous serez prévenu dès que la demande arrive.',
+            __('Rappelo : appel manqué de :phone, SMS envoyé. Vous serez prévenu dès que la demande arrive.', ['phone' => PhoneNumber::format($this->call->from_number)]),
         );
     }
 
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Appel manqué de '.PhoneNumber::format($this->call->from_number).' – SMS envoyé')
-            ->line('Vous avez manqué un appel du '.PhoneNumber::format($this->call->from_number).'.')
-            ->line('Le client a reçu un SMS avec le lien vers votre formulaire. Vous serez prévenu dès qu\'il l\'aura rempli.')
-            ->action('Ouvrir Rappelo', route('app.leads'));
+            ->subject(__('Appel manqué de :phone – SMS envoyé', ['phone' => PhoneNumber::format($this->call->from_number)]))
+            ->line(__('Vous avez manqué un appel du :phone.', ['phone' => PhoneNumber::format($this->call->from_number)]))
+            ->line(__('Le client a reçu un SMS avec le lien vers votre formulaire. Vous serez prévenu dès qu\'il l\'aura rempli.'))
+            ->action(__('Ouvrir Rappelo'), route('app.leads'));
     }
 }

@@ -20,14 +20,14 @@ class ChooseSlot
             $lead = Lead::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($lead->id);
 
             if ($lead->status !== LeadStatus::SlotsProposed) {
-                throw ValidationException::withMessages(['slot' => 'Ce rendez-vous a déjà été choisi ou n\'est plus disponible.']);
+                throw ValidationException::withMessages(['slot' => __('Ce rendez-vous a déjà été choisi ou n\'est plus disponible.')]);
             }
 
             /** @var SlotProposal|null $slot */
             $slot = $lead->slotProposals()->whereKey($slotId)->whereNull('chosen_at')->first();
 
             if ($slot === null || $slot->starts_at->isPast()) {
-                throw ValidationException::withMessages(['slot' => 'Ce créneau n\'est plus disponible.']);
+                throw ValidationException::withMessages(['slot' => __('Ce créneau n\'est plus disponible.')]);
             }
 
             $slot->update(['chosen_at' => now()]);

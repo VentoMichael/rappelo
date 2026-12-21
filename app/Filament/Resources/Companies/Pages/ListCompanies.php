@@ -26,21 +26,21 @@ class ListCompanies extends ListRecords
     {
         return [
             Action::make('installArtisan')
-                ->label('Installer un artisan')
+                ->label(__('Installer un artisan'))
                 ->icon(Heroicon::OutlinedPlus)
-                ->modalDescription('Crée l\'entreprise en essai gratuit, avec les types d\'intervention de son métier.')
+                ->modalDescription(__('Crée l\'entreprise en essai gratuit, avec les types d\'intervention de son métier.'))
                 ->schema([
-                    TextInput::make('company_name')->label('Nom de l\'entreprise')->required()->maxLength(120),
-                    Select::make('trade')->label('Métier')->options(TradeTemplates::options())->default('plombier')->required(),
-                    TextInput::make('name')->label('Nom de l\'artisan')->required()->maxLength(255),
-                    TextInput::make('email')->label('E-mail')->email()->required()->unique(User::class, 'email'),
-                    TextInput::make('phone')->label('GSM')->tel()->required()
+                    TextInput::make('company_name')->label(__('Nom de l\'entreprise'))->required()->maxLength(120),
+                    Select::make('trade')->label(__('Métier'))->options(TradeTemplates::options())->default('plombier')->required(),
+                    TextInput::make('name')->label(__('Nom de l\'artisan'))->required()->maxLength(255),
+                    TextInput::make('email')->label(__('E-mail'))->email()->required()->unique(User::class, 'email'),
+                    TextInput::make('phone')->label(__('GSM'))->tel()->required()
                         ->rule(fn () => function (string $attribute, mixed $value, Closure $fail): void {
                             if (PhoneNumber::normalize((string) $value) === null) {
-                                $fail('Ce numéro ne semble pas valide.');
+                                $fail(__('Ce numéro ne semble pas valide.'));
                             }
                         }),
-                    Toggle::make('send_welcome')->label('Envoyer l\'e-mail de bienvenue avec un lien de connexion')->default(true),
+                    Toggle::make('send_welcome')->label(__('Envoyer l\'e-mail de bienvenue avec un lien de connexion'))->default(true),
                 ])
                 ->action(function (array $data, CreateCompany $createCompany): void {
                     $user = $createCompany->handle([
@@ -58,7 +58,7 @@ class ListCompanies extends ListRecords
                     }
 
                     AuditLog::record('company.installed', $company);
-                    Notification::make()->title('Artisan installé')->success()->send();
+                    Notification::make()->title(__('Artisan installé'))->success()->send();
 
                     if ($company !== null) {
                         $this->redirect(CompanyResource::getUrl('edit', ['record' => $company]));

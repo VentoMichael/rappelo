@@ -26,7 +26,11 @@ class AppointmentReminder extends CompanyNotification
         return new SmsMessage(
             $this->company(),
             'customer_appointment_reminder',
-            sprintf('Rappel : %s passe chez vous %s. Confirmer ou déplacer : %s', $this->company()->name, lcfirst($this->appointment->label()), $this->appointment->lead->trackingUrl()),
+            __('Rappel : :company passe chez vous :slot. Confirmer ou déplacer : :url', [
+                'company' => $this->company()->name,
+                'slot' => lcfirst($this->appointment->label()),
+                'url' => $this->appointment->lead->trackingUrl(),
+            ]),
             $this->appointment->lead,
         );
     }
@@ -34,10 +38,10 @@ class AppointmentReminder extends CompanyNotification
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Rappel de votre rendez-vous – '.$this->company()->name)
-            ->greeting('Bonjour,')
-            ->line($this->company()->name.' passe chez vous '.lcfirst($this->appointment->label()).'.')
-            ->action('Confirmer ou déplacer', $this->appointment->lead->trackingUrl())
+            ->subject(__('Rappel de votre rendez-vous – :company', ['company' => $this->company()->name]))
+            ->greeting(__('Bonjour,'))
+            ->line(__(':company passe chez vous :slot.', ['company' => $this->company()->name, 'slot' => lcfirst($this->appointment->label())]))
+            ->action(__('Confirmer ou déplacer'), $this->appointment->lead->trackingUrl())
             ->salutation($this->company()->name);
     }
 }

@@ -3,6 +3,7 @@
 use App\Http\Middleware\EnsureCompanyIsOperational;
 use App\Http\Middleware\EnsureUserHasCompany;
 use App\Http\Middleware\RestrictFraming;
+use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\ValidateTwilioSignature;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -25,9 +26,10 @@ return Application::configure(basePath: dirname(__DIR__))
         $middleware->group('public', [
             SubstituteBindings::class,
             RestrictFraming::class,
+            SetLocale::class,
         ]);
 
-        $middleware->web(append: [RestrictFraming::class]);
+        $middleware->web(append: [RestrictFraming::class, SetLocale::class]);
 
         // Stripe webhooks (Laravel Cashier) are verified by their signature.
         $middleware->validateCsrfTokens(except: ['stripe/*']);

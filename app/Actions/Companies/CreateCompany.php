@@ -38,7 +38,7 @@ class CreateCompany
                 $company->availabilityRules()->create(['weekday' => $weekday, 'start_time' => '08:00', 'end_time' => '17:00']);
             }
 
-            foreach (TradeTemplates::TRADES[$input['trade']]['service_types'] ?? [] as $serviceType) {
+            foreach (TradeTemplates::serviceTypes($input['trade']) as $serviceType) {
                 $company->serviceTypes()->create($serviceType);
             }
 

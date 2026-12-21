@@ -99,7 +99,7 @@ test('urgency is ignored when the artisan does not accept urgent requests', func
     Notification::fake();
     $this->company->update(['accepts_urgent' => false]);
 
-    $this->get(route('public.form', $this->company))->assertSee('ne fait pas d\'interventions urgentes', false);
+    $this->get(route('public.form', $this->company))->assertSee('ne fait pas d\'interventions urgentes');
 
     $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType, ['is_urgent' => '1']))->assertRedirect();
 

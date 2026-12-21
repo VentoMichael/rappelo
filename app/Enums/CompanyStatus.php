@@ -24,11 +24,11 @@ enum CompanyStatus: string implements HasColor, HasLabel
     public function label(): string
     {
         return match ($this) {
-            self::Trialing => 'Essai gratuit',
-            self::Active => 'Actif',
-            self::PastDue => 'Paiement en retard',
-            self::Suspended => 'Suspendu',
-            self::Cancelled => 'Résilié',
+            self::Trialing => __('Essai gratuit'),
+            self::Active => __('Actif'),
+            self::PastDue => __('Paiement en retard'),
+            self::Suspended => __('Suspendu'),
+            self::Cancelled => __('Résilié'),
         };
     }
 

@@ -14,10 +14,10 @@ enum CallerType: string implements HasLabel
     public function label(): string
     {
         return match ($this) {
-            self::Mobile => 'GSM',
-            self::Landline => 'Fixe',
-            self::Hidden => 'Numéro masqué',
-            self::Foreign => 'Numéro étranger',
+            self::Mobile => __('GSM'),
+            self::Landline => __('Fixe'),
+            self::Hidden => __('Numéro masqué'),
+            self::Foreign => __('Numéro étranger'),
         };
     }
 

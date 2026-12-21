@@ -44,6 +44,9 @@ class SlotProposal extends Model
 
     public function label(): string
     {
-        return ucfirst($this->starts_at->translatedFormat('l j F')).' à '.$this->starts_at->format('G\hi');
+        return __(':day à :time', [
+            'day' => ucfirst($this->starts_at->translatedFormat('l j F')),
+            'time' => $this->starts_at->format('G\hi'),
+        ]);
     }
 }

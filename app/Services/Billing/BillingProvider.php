@@ -18,7 +18,14 @@ interface BillingProvider
      */
     public function isConfigured(): bool;
 
-    public function checkoutUrl(Company $company, string $successUrl, string $cancelUrl): string;
+    /**
+     * The recurring prices artisans can choose from, monthly first.
+     *
+     * @return list<Plan>
+     */
+    public function plans(): array;
+
+    public function checkoutUrl(Company $company, Plan $plan, string $successUrl, string $cancelUrl): string;
 
     public function portalUrl(Company $company, string $returnUrl): string;
 

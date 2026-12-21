@@ -29,20 +29,20 @@ class MissedCallNoSms extends CompanyNotification
     private function summary(): string
     {
         return $this->call->from_number === null
-            ? 'Appel manqué d\'un numéro masqué. Impossible d\'envoyer un SMS.'
-            : 'Appel manqué du '.PhoneNumber::format($this->call->from_number).'. Pas de SMS envoyé : à rappeler.';
+            ? __('Appel manqué d\'un numéro masqué. Impossible d\'envoyer un SMS.')
+            : __('Appel manqué du :phone. Pas de SMS envoyé : à rappeler.', ['phone' => PhoneNumber::format($this->call->from_number)]);
     }
 
     public function toSms(object $notifiable): SmsMessage
     {
-        return new SmsMessage($this->company(), 'artisan_missed_call_no_sms', 'Rappelo : '.$this->summary());
+        return new SmsMessage($this->company(), 'artisan_missed_call_no_sms', __('Rappelo : :text', ['text' => $this->summary()]));
     }
 
     public function toMail(object $notifiable): MailMessage
     {
         return (new MailMessage)
-            ->subject('Appel manqué à rappeler')
+            ->subject(__('Appel manqué à rappeler'))
             ->line($this->summary())
-            ->action('Ouvrir Rappelo', route('app.leads'));
+            ->action(__('Ouvrir Rappelo'), route('app.leads'));
     }
 }

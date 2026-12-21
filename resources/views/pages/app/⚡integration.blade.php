@@ -85,8 +85,9 @@ new #[Title('Intégration')] class extends Component {
     public function iframeCode(): string
     {
         return sprintf(
-            '<iframe src="%s" title="Demande d\'intervention" loading="lazy" style="width:100%%; border:0; min-height:760px"></iframe>',
+            '<iframe src="%s" title="%s" loading="lazy" style="width:100%%; border:0; min-height:760px"></iframe>',
             $this->company->embedUrl(),
+            htmlspecialchars(__('Demande d\'intervention'), ENT_COMPAT),
         );
     }
 

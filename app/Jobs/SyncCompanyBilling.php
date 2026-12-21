@@ -108,7 +108,7 @@ class SyncCompanyBilling implements ShouldBeUnique, ShouldQueue
         $since = CarbonImmutable::now()->subDays($this->days ?? config('rappelo.billing.sync_days'));
 
         foreach ($billing->invoices($company, $since) as $data) {
-            Invoice::query()->updateOrCreate(
+            $invoice = Invoice::query()->updateOrCreate(
                 ['provider_invoice_id' => $data->providerInvoiceId],
                 [
                     'company_id' => $company->id,
@@ -124,9 +124,22 @@ class SyncCompanyBilling implements ShouldBeUnique, ShouldQueue
                     'issued_at' => $data->issuedAt,
                     'paid_at' => $data->paidAt,
                     'pdf_url' => $data->pdfUrl,
+                    'hosted_invoice_url' => $data->hostedInvoiceUrl,
+                    'buyer_name' => $data->buyerName ?? $company->name,
+                    'buyer_vat_number' => $data->buyerVatNumber ?? $company->vat_number,
+                    'buyer_address' => $data->buyerAddress ?? $company->billingAddressLines(),
                     'synced_at' => now(),
                 ],
             );
+
+            if ($data->buyerVatNumber !== null && blank($company->vat_number)) {
+                $company->update(['vat_number' => $data->buyerVatNumber]);
+            }
+
+            if ($invoice->awaitsPeppol()) {
+                $invoice->update(['peppol_status' => Invoice::PEPPOL_QUEUED]);
+                SendInvoiceToPeppol::dispatch($invoice);
+            }
         }
     }
 }

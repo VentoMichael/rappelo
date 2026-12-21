@@ -17,13 +17,19 @@ class AuditLogResource extends Resource
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedShieldCheck;
 
-    protected static string|UnitEnum|null $navigationGroup = 'Système';
-
-    protected static ?string $modelLabel = 'entrée du journal';
-
-    protected static ?string $pluralModelLabel = 'journal d\'audit';
+    protected static string|UnitEnum|null $navigationGroup = 'system';
 
     protected static ?int $navigationSort = 3;
+
+    public static function getModelLabel(): string
+    {
+        return __('entrée du journal');
+    }
+
+    public static function getPluralModelLabel(): string
+    {
+        return __('journal d\'audit');
+    }
 
     public static function table(Table $table): Table
     {

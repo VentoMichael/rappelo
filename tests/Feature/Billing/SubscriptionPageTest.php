@@ -19,19 +19,40 @@ beforeEach(function () {
     $this->actingAs($this->user);
 });
 
-test('an artisan without subscription is sent to the checkout', function () {
+test('an artisan without subscription chooses between the monthly and yearly plans', function () {
     Livewire::test('pages::app.subscription')
-        ->call('subscribe')
+        ->assertSeeInOrder(['Mensuel', '29,90', 'Annuel', '17 % d\'économie', '299,00'])
+        ->call('subscribe', 'price_yearly')
         ->assertRedirectContains('https://pay.example.test/checkout');
+
+    expect($this->billing->checkoutPlanId)->toBe('price_yearly');
+});
+
+test('an unknown plan cannot be sent to the checkout', function () {
+    Livewire::test('pages::app.subscription')
+        ->call('subscribe', 'price_free')
+        ->assertStatus(404);
+
+    expect($this->billing->calls)->not->toContain('checkout');
+});
+
+test('a subscriber still on the free month sees when the first payment is taken', function () {
+    $this->billing->state = SubscriptionState::Active;
+    $this->billing->planId = 'price_monthly';
+    $this->billing->trialEndsAt = now()->addDays(20)->toImmutable();
+
+    Livewire::test('pages::app.subscription')
+        ->assertSee('Formule mensuel')
+        ->assertSee('Premier prélèvement à cette date');
 });
 
 test('online payment is hidden until billing is configured', function () {
     $this->billing->configured = false;
 
     Livewire::test('pages::app.subscription')
-        ->assertDontSee('S\'abonner')
+        ->assertDontSee('Choisir le mensuel')
         ->assertSee('contactez-nous')
-        ->call('subscribe')
+        ->call('subscribe', 'price_monthly')
         ->assertStatus(404);
 });
 

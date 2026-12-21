@@ -6,6 +6,9 @@ use App\Models\Company;
 use App\Notifications\Channels\SmsChannel;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\StripeBillingProvider;
+use App\Services\Peppol\BillitPeppolGateway;
+use App\Services\Peppol\LogPeppolGateway;
+use App\Services\Peppol\PeppolGateway;
 use App\Services\Sms\LogSmsGateway;
 use App\Services\Sms\SmsGateway;
 use App\Services\Sms\TwilioSmsGateway;
@@ -36,6 +39,11 @@ class AppServiceProvider extends ServiceProvider
         });
 
         $this->app->bind(BillingProvider::class, StripeBillingProvider::class);
+
+        $this->app->bind(PeppolGateway::class, fn (): PeppolGateway => match (config('rappelo.peppol.driver')) {
+            'billit' => new BillitPeppolGateway,
+            default => new LogPeppolGateway,
+        });
     }
 
     /**
