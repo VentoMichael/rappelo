@@ -1,0 +1,142 @@
+<?php
+
+namespace Database\Seeders;
+
+use App\Enums\AppointmentStatus;
+use App\Enums\CallerType;
+use App\Enums\CallStatus;
+use App\Enums\CompanyStatus;
+use App\Enums\LeadSource;
+use App\Enums\LeadStatus;
+use App\Models\Appointment;
+use App\Models\Call;
+use App\Models\Company;
+use App\Models\Customer;
+use App\Models\Lead;
+use App\Models\User;
+use Illuminate\Database\Seeder;
+
+/**
+ * The demo artisan "Plomberie Dupont" used in presentations.
+ * Sign in with dupont@example.com / password.
+ */
+class DatabaseSeeder extends Seeder
+{
+    public function run(): void
+    {
+        $company = Company::factory()->create([
+            'name' => 'Plomberie Dupont',
+            'slug' => 'plomberie-dupont',
+            'phone' => '+32470123456',
+            'email' => 'dupont@example.com',
+            'postcodes' => ['4000', '4020', '4030', '4100', '4101', '4102', '4400', '4420', '4430', '4460'],
+            'status' => CompanyStatus::Trialing,
+            'trial_ends_at' => now()->addDays(60),
+        ]);
+
+        User::factory()->create([
+            'company_id' => $company->id,
+            'name' => 'Jean Dupont',
+            'email' => 'dupont@example.com',
+            'phone' => '+32470123456',
+        ]);
+
+        User::factory()->create([
+            'name' => 'Admin Rappelo',
+            'email' => 'admin@example.com',
+            'is_admin' => true,
+        ]);
+
+        foreach ([1, 2, 3, 4, 5] as $weekday) {
+            $company->availabilityRules()->create(['weekday' => $weekday, 'start_time' => '08:00', 'end_time' => '17:00']);
+        }
+        $company->availabilityRules()->create(['weekday' => 6, 'start_time' => '09:00', 'end_time' => '12:00']);
+
+        $leak = $company->serviceTypes()->create([
+            'label' => 'Fuite d\'eau',
+            'duration_minutes' => 60,
+            'is_urgent_allowed' => true,
+            'triage_questions' => ['L\'eau coule-t-elle encore ?', 'Avez-vous pu fermer le robinet principal ?'],
+        ]);
+        $blockage = $company->serviceTypes()->create([
+            'label' => 'Débouchage',
+            'duration_minutes' => 60,
+            'is_urgent_allowed' => true,
+            'triage_questions' => ['L\'eau remonte-t-elle ailleurs (douche, WC) ?'],
+        ]);
+        $heater = $company->serviceTypes()->create([
+            'label' => 'Chauffe-eau, chaudière',
+            'duration_minutes' => 90,
+            'is_urgent_allowed' => true,
+            'triage_questions' => ['Avez-vous encore de l\'eau chaude ?', 'La chaudière affiche-t-elle un code d\'erreur ?'],
+        ]);
+        $company->serviceTypes()->create([
+            'label' => 'Installation, rénovation salle de bain',
+            'duration_minutes' => 60,
+            'is_urgent_allowed' => false,
+            'triage_questions' => null,
+        ]);
+
+        $customer = fn (string $name, string $phone, string $postcode, string $address) => Customer::factory()->create([
+            'company_id' => $company->id, 'name' => $name, 'phone' => $phone, 'postcode' => $postcode, 'address' => $address, 'email' => null,
+        ]);
+
+        Lead::factory()->create([
+            'company_id' => $company->id,
+            'customer_id' => $customer('Marie Lambert', '+32478112233', '4100', 'Rue de la Station 12, Seraing')->id,
+            'service_type_id' => $leak->id,
+            'is_urgent' => true,
+            'description' => 'Fuite sous l\'évier de la cuisine, ça goutte en continu depuis ce soir.',
+            'triage_answers' => ['L\'eau coule-t-elle encore ?' => 'Oui', 'Avez-vous pu fermer le robinet principal ?' => 'Non'],
+            'source' => LeadSource::Call,
+            'created_at' => now()->subMinutes(25),
+        ]);
+
+        Lead::factory()->create([
+            'company_id' => $company->id,
+            'customer_id' => $customer('Ahmed Benali', '+32496445566', '4020', 'Quai de la Dérivation 8, Liège')->id,
+            'service_type_id' => $heater->id,
+            'description' => 'Plus d\'eau chaude depuis hier, le chauffe-eau électrique fait un bruit bizarre.',
+            'triage_answers' => ['Avez-vous encore de l\'eau chaude ?' => 'Non'],
+            'source' => LeadSource::Google,
+            'status' => LeadStatus::SlotsProposed,
+            'created_at' => now()->subHours(5),
+        ])->slotProposals()->createMany([
+            ['starts_at' => now()->addDay()->setTime(10, 0), 'ends_at' => now()->addDay()->setTime(11, 30)],
+            ['starts_at' => now()->addDays(2)->setTime(14, 0), 'ends_at' => now()->addDays(2)->setTime(15, 30)],
+        ]);
+
+        $confirmed = Lead::factory()->create([
+            'company_id' => $company->id,
+            'customer_id' => $customer('Sophie Martin', '+32475778899', '4000', 'Boulevard d\'Avroy 50, Liège')->id,
+            'service_type_id' => $blockage->id,
+            'description' => 'Évier de la salle de bain bouché, l\'eau ne s\'écoule plus du tout.',
+            'source' => LeadSource::Facebook,
+            'status' => LeadStatus::Confirmed,
+            'created_at' => now()->subDay(),
+        ]);
+        Appointment::factory()->create([
+            'company_id' => $company->id,
+            'lead_id' => $confirmed->id,
+            'starts_at' => now()->addDays(3)->setTime(9, 0),
+            'ends_at' => now()->addDays(3)->setTime(10, 0),
+            'status' => AppointmentStatus::Confirmed,
+        ]);
+
+        Call::factory()->create([
+            'company_id' => $company->id,
+            'from_number' => '+3242345678',
+            'from_type' => CallerType::Landline,
+            'status' => CallStatus::NotTexted,
+            'sms_sent_at' => null,
+            'created_at' => now()->subHour(),
+        ]);
+        Call::factory()->create([
+            'company_id' => $company->id,
+            'from_number' => '+32471998877',
+            'from_type' => CallerType::Mobile,
+            'status' => CallStatus::Texted,
+            'created_at' => now()->subMinutes(10),
+        ]);
+    }
+}

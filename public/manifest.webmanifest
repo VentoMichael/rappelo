@@ -1,0 +1,15 @@
+{
+    "name": "Rappelo",
+    "short_name": "Rappelo",
+    "description": "Vos demandes et appels manqués, sur votre GSM.",
+    "start_url": "/app",
+    "scope": "/",
+    "display": "standalone",
+    "background_color": "#ffffff",
+    "theme_color": "#1b3a5c",
+    "lang": "fr",
+    "icons": [
+        { "src": "/favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" },
+        { "src": "/apple-touch-icon.png", "sizes": "180x180", "type": "image/png" }
+    ]
+}
