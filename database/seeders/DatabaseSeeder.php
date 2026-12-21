@@ -12,13 +12,15 @@ use App\Models\Appointment;
 use App\Models\Call;
 use App\Models\Company;
 use App\Models\Customer;
+use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\User;
 use Illuminate\Database\Seeder;
 
 /**
- * The demo artisan "Plomberie Dupont" used in presentations.
- * Sign in with dupont@example.com / password.
+ * The demo artisan "Plomberie Dupont" used in presentations, plus a few
+ * other artisans so the admin has something to show.
+ * Sign in with dupont@example.com / password, or admin@example.com / password.
  */
 class DatabaseSeeder extends Seeder
 {
@@ -138,5 +140,52 @@ class DatabaseSeeder extends Seeder
             'status' => CallStatus::Texted,
             'created_at' => now()->subMinutes(10),
         ]);
+
+        $this->seedOtherArtisans();
+    }
+
+    /**
+     * A paying artisan, one whose payment failed and one in trial, with a month of activity.
+     */
+    private function seedOtherArtisans(): void
+    {
+        $artisans = [
+            ['Électricité Martin', 'electricite-martin', CompanyStatus::Active, ['paid', 'paid', 'paid']],
+            ['Serrurerie Leroy', 'serrurerie-leroy', CompanyStatus::PastDue, ['paid', 'open']],
+            ['Toitures Renard', 'toitures-renard', CompanyStatus::Trialing, []],
+        ];
+
+        foreach ($artisans as [$name, $slug, $status, $invoiceStatuses]) {
+            $company = Company::factory()->create([
+                'name' => $name,
+                'slug' => $slug,
+                'status' => $status,
+                'trial_ends_at' => $status === CompanyStatus::Trialing ? now()->addDays(40) : null,
+                'grace_ends_at' => $status === CompanyStatus::PastDue ? now()->addDays(4) : null,
+                'stripe_id' => $status === CompanyStatus::Trialing ? null : 'cus_demo_'.$slug,
+                'sms_used_this_month' => fake()->numberBetween(10, 60),
+            ]);
+
+            User::factory()->forCompany($company)->create(['name' => 'Gérant '.$name]);
+
+            foreach (range(1, 18) as $index) {
+                $createdAt = now()->subDays(fake()->numberBetween(0, 29))->setTime(fake()->numberBetween(7, 19), fake()->numberBetween(0, 59));
+                Lead::factory()->for($company)->create(['created_at' => $createdAt]);
+                Call::factory()->for($company)->create(['created_at' => $createdAt->copy()->subMinutes(5)]);
+            }
+
+            foreach (array_reverse($invoiceStatuses) as $monthsAgo => $invoiceStatus) {
+                $issuedAt = now()->subMonths($monthsAgo)->startOfMonth()->addDays(2);
+                Invoice::factory()->for($company)->create([
+                    'number' => 'RAP-'.$issuedAt->format('Ym').'-'.$company->id,
+                    'status' => $invoiceStatus,
+                    'issued_at' => $issuedAt,
+                    'period_start' => $issuedAt,
+                    'period_end' => $issuedAt->copy()->addMonth(),
+                    'paid_at' => $invoiceStatus === 'paid' ? $issuedAt : null,
+                    'pdf_url' => null,
+                ]);
+            }
+        }
     }
 }

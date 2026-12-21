@@ -147,6 +147,14 @@
                 <span>J'accepte que ces informations soient transmises à {{ $company->name }} pour traiter ma demande. Elles sont supprimées après {{ config('rappelo.retention_months') }} mois.</span>
             </label>
 
+            @if ($turnstileSiteKey)
+                <div class="cf-turnstile" data-sitekey="{{ $turnstileSiteKey }}" data-language="fr" data-size="flexible"></div>
+                <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script>
+            @endif
+            @error('captcha')
+                <p class="rounded-lg bg-red-50 p-3 text-sm text-red-700">{{ $message }}</p>
+            @enderror
+
             <div>
                 <button type="submit" class="w-full rounded-lg bg-brand-600 px-5 py-3.5 text-lg font-semibold text-white shadow-sm hover:bg-brand-700 disabled:opacity-60">
                     Envoyer ma demande

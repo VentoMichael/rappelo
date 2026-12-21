@@ -2,9 +2,20 @@
 
 namespace App\Enums;
 
-enum MessageStatus: string
+use Filament\Support\Contracts\HasLabel;
+
+enum MessageStatus: string implements HasLabel
 {
     case Sent = 'sent';
     case Failed = 'failed';
     case Blocked = 'blocked';
+
+    public function getLabel(): string
+    {
+        return match ($this) {
+            self::Sent => 'Envoyé',
+            self::Failed => 'Échec',
+            self::Blocked => 'Bloqué',
+        };
+    }
 }

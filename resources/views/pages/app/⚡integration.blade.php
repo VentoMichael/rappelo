@@ -1,19 +1,59 @@
 <?php
 
 use App\Enums\LeadSource;
+use App\Jobs\HandleMissedCall;
+use App\Models\AuditLog;
 use App\Models\Company;
 use App\Models\Lead;
+use App\Support\PhoneNumber;
 use BaconQrCode\Renderer\Image\SvgImageBackEnd;
 use BaconQrCode\Renderer\ImageRenderer;
 use BaconQrCode\Renderer\RendererStyle\RendererStyle;
 use BaconQrCode\Writer;
 use Illuminate\Support\Collection;
+use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Support\Str;
 use Livewire\Attributes\Computed;
 use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Title('Intégration')] class extends Component {
+    public string $testPhone = '';
+
+    public function mount(): void
+    {
+        $this->testPhone = PhoneNumber::format($this->company->phone);
+    }
+
+    /**
+     * Plays a missed call from the given mobile, so the artisan sees the SMS
+     * their clients will receive. Limited to a few tests an hour.
+     */
+    public function simulateMissedCall(): void
+    {
+        $this->validate(['testPhone' => ['required', 'string', function (string $attribute, mixed $value, Closure $fail): void {
+            if (! PhoneNumber::isBelgianMobile((string) $value)) {
+                $fail(__('Indiquez un GSM belge (04…).'));
+            }
+        }]]);
+
+        $key = 'simulate-missed-call:'.$this->company->id;
+
+        if (RateLimiter::tooManyAttempts($key, 3)) {
+            $this->addError('testPhone', __('Trois tests par heure maximum. Réessayez dans :minutes minutes.', ['minutes' => (int) ceil(RateLimiter::availableIn($key) / 60)]));
+
+            return;
+        }
+
+        RateLimiter::hit($key, 3600);
+        HandleMissedCall::dispatch($this->company, PhoneNumber::normalize($this->testPhone), 'TEST-'.Str::uuid());
+        AuditLog::record('company.missed_call_simulated', $this->company);
+
+        Flux::toast(variant: 'success', text: __('Appel simulé : le SMS arrive dans quelques secondes.'));
+    }
+
     #[Computed]
     public function company(): Company
     {
@@ -91,6 +131,16 @@ new #[Title('Intégration')] class extends Component {
                 <flux:callout.text>{{ __('Votre numéro Rappelo sera activé lors de l\'installation. Le code de renvoi apparaîtra ici.') }}</flux:callout.text>
             </flux:callout>
         @endif
+    </flux:card>
+
+    <flux:card class="space-y-3">
+        <flux:heading>{{ __('Tester comme un client') }}</flux:heading>
+        <flux:text>{{ __('Simulez un appel manqué : ce GSM reçoit le SMS que reçoivent vos clients, avec le lien vers votre formulaire.') }}</flux:text>
+        <form wire:submit="simulateMissedCall" class="space-y-3">
+            <flux:input wire:model="testPhone" type="tel" inputmode="tel" class="sm:max-w-xs" :label="__('GSM qui reçoit le test')" />
+            <flux:button type="submit" icon="phone-x-mark" variant="primary">{{ __('Simuler un appel manqué') }}</flux:button>
+        </form>
+        <flux:text class="text-sm">{{ __('Un même numéro ne reçoit qu\'un SMS par 24 heures, comme pour un vrai client.') }}</flux:text>
     </flux:card>
 
     <flux:card class="space-y-4">

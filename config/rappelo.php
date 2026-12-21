@@ -39,6 +39,39 @@ return [
     'grace_days' => 7,
 
     /*
+    |--------------------------------------------------------------------------
+    | Billing
+    |--------------------------------------------------------------------------
+    |
+    | price: the Stripe Price id of the monthly subscription.
+    | tax_rate: the Stripe Tax Rate id for Belgian VAT (21 %), added to every invoice.
+    | monthly_price: the price excluding VAT, in euros, shown to artisans and
+    | used for the monthly recurring revenue in the admin.
+    | Online payment stays hidden until the Stripe keys and price are set.
+    |
+    */
+
+    'billing' => [
+        'price' => env('STRIPE_PRICE'),
+        'tax_rate' => env('STRIPE_TAX_RATE'),
+        'monthly_price' => (float) env('RAPPELO_MONTHLY_PRICE', 29),
+        'sync_days' => 35,
+    ],
+
+    /*
+    | A cancelled artisan's data is kept this many days, then deleted (invoices excepted).
+    */
+    'cancelled_retention_days' => 30,
+
+    /*
+    | Cloudflare Turnstile protects the public form when both keys are set.
+    */
+    'turnstile' => [
+        'site_key' => env('TURNSTILE_SITE_KEY'),
+        'secret' => env('TURNSTILE_SECRET'),
+    ],
+
+    /*
     | Personal data (calls, leads, photos) is deleted after this many months.
     */
     'retention_months' => (int) env('RAPPELO_RETENTION_MONTHS', 12),

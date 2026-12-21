@@ -41,3 +41,12 @@ test('suggested slots stay within opening hours and skip booked times', function
 
     expect($slots)->toBe(['Mon 10:00', 'Mon 12:00', 'Mon 14:00', 'Mon 16:00']);
 });
+
+test('the default missed call SMS names the artisan and links the form', function () {
+    $company = Company::factory()->make(['name' => 'Plomberie Dupont', 'missed_call_sms' => null]);
+
+    expect($company->missedCallSms('https://rappelo.test/d/x'))
+        ->toStartWith('Bonjour, ici Plomberie Dupont.')
+        ->toContain('https://rappelo.test/d/x')
+        ->toEndWith('En cas de danger immédiat : 112.');
+});

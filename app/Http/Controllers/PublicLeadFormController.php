@@ -8,6 +8,7 @@ use App\Models\Call;
 use App\Models\Company;
 use App\Models\Lead;
 use App\Models\ServiceType;
+use App\Services\Turnstile;
 use App\Support\PhoneNumber;
 use Closure;
 use Illuminate\Http\RedirectResponse;
@@ -22,12 +23,14 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 /**
  * The public request form. It runs without session or CSRF token so it
  * keeps working inside an iframe on the artisan's site, where browsers
- * often block third-party cookies. Spam is held back by a honeypot field
- * and rate limiting.
+ * often block third-party cookies. Spam is held back by a honeypot field,
+ * rate limiting and, when configured, Cloudflare Turnstile.
  */
 class PublicLeadFormController extends Controller
 {
     public const TRIAGE_ANSWERS = ['Oui', 'Non', 'Je ne sais pas'];
+
+    public function __construct(private Turnstile $turnstile) {}
 
     public function show(Request $request, Company $company): Response
     {
@@ -65,6 +68,7 @@ class PublicLeadFormController extends Controller
             'input' => $input + ['phone' => $call?->from_number],
             'triageAnswers' => self::TRIAGE_ANSWERS,
             'responsePromise' => $company->responsePromise(),
+            'turnstileSiteKey' => $this->turnstile->isEnabled() ? $this->turnstile->siteKey() : null,
         ]);
 
         $view->withErrors($errors ?? new MessageBag);
@@ -78,6 +82,12 @@ class PublicLeadFormController extends Controller
 
         if (filled($request->input('website'))) {
             return $this->thanks($company, null, $embedded);
+        }
+
+        if (! $this->turnstile->passes($request->string('cf-turnstile-response')->toString(), $request->ip())) {
+            $errors = new MessageBag(['captcha' => 'La vérification anti-robot n\'a pas abouti. Réessayez, ou appelez directement le '.$company->formattedPhone().'.']);
+
+            return $this->form($request, $company, $embedded, $request->except('photos'), $errors, 422);
         }
 
         $serviceTypes = $this->serviceTypes($company);

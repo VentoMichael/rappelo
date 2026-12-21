@@ -13,11 +13,14 @@ use App\Models\Lead;
 use App\Notifications\ArtisanNewLead;
 use App\Notifications\LeadReceived;
 use App\Support\PhoneNumber;
+use App\Support\PhotoOptimizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 class CreateLead
 {
+    public function __construct(private PhotoOptimizer $photoOptimizer) {}
+
     /**
      * @param  array{name: string, phone: ?string, email: ?string, address: ?string, postcode: string, description: string, service_type_id: ?int, is_urgent: bool, triage_answers: array<string, string>}  $input
      * @param  list<UploadedFile>  $photos
@@ -41,10 +44,7 @@ class CreateLead
             ]);
 
             foreach ($photos as $photo) {
-                $lead->photos()->create([
-                    'path' => $photo->store("leads/{$company->id}/{$lead->id}", 'local'),
-                    'size' => (int) $photo->getSize(),
-                ]);
+                $lead->photos()->create($this->photoOptimizer->store($photo, "leads/{$company->id}/{$lead->id}"));
             }
 
             $call?->update(['lead_id' => $lead->id, 'status' => CallStatus::Converted]);

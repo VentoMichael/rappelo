@@ -2,7 +2,10 @@
 
 namespace App\Console\Commands;
 
+use App\Enums\CompanyStatus;
+use App\Models\AuditLog;
 use App\Models\Call;
+use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\MessageLog;
@@ -12,7 +15,7 @@ use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
 #[Signature('rappelo:purge-expired-data')]
-#[Description('Delete calls, requests, photos and inactive clients older than the retention period (GDPR)')]
+#[Description('Delete personal data past its retention period (GDPR), and the data of artisans who left 30 days ago')]
 class PurgeExpiredData extends Command
 {
     public function handle(): int
@@ -42,8 +45,40 @@ class PurgeExpiredData extends Command
             ->whereDoesntHave('leads', fn ($query) => $query->withoutGlobalScopes())
             ->delete();
 
-        $this->info("{$leads} demande(s), {$calls} appel(s) et {$customers} client(s) supprimés.");
+        $companies = $this->purgeCancelledCompanies();
+
+        $this->info("{$leads} demande(s), {$calls} appel(s), {$customers} client(s) supprimés ; {$companies} artisan(s) résilié(s) purgé(s).");
 
         return self::SUCCESS;
+    }
+
+    /**
+     * Artisans who cancelled more than 30 days ago: their clients' data goes,
+     * their invoices stay (accounting records) and their Rappelo number is released.
+     */
+    private function purgeCancelledCompanies(): int
+    {
+        $companies = Company::query()
+            ->where('status', CompanyStatus::Cancelled)
+            ->whereNull('data_purged_at')
+            ->where('cancelled_at', '<', now()->subDays(config('rappelo.cancelled_retention_days')))
+            ->get();
+
+        foreach ($companies as $company) {
+            Lead::query()->withoutGlobalScopes()->where('company_id', $company->id)->with('photos')->lazyById()
+                ->each(function (Lead $lead): void {
+                    Storage::disk('local')->delete($lead->photos->pluck('path')->all());
+                    $lead->delete();
+                });
+
+            Call::query()->withoutGlobalScopes()->where('company_id', $company->id)->delete();
+            Customer::query()->withoutGlobalScopes()->where('company_id', $company->id)->delete();
+            MessageLog::query()->withoutGlobalScopes()->where('company_id', $company->id)->update(['recipient' => 'supprimé', 'body' => '']);
+
+            $company->update(['twilio_number' => null, 'data_purged_at' => now()]);
+            AuditLog::record('company.data_purged', $company);
+        }
+
+        return $companies->count();
     }
 }

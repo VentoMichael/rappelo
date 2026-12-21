@@ -2,7 +2,10 @@
 
 namespace App\Enums;
 
-enum CompanyStatus: string
+use Filament\Support\Contracts\HasColor;
+use Filament\Support\Contracts\HasLabel;
+
+enum CompanyStatus: string implements HasColor, HasLabel
 {
     case Trialing = 'trialing';
     case Active = 'active';
@@ -26,6 +29,21 @@ enum CompanyStatus: string
             self::PastDue => 'Paiement en retard',
             self::Suspended => 'Suspendu',
             self::Cancelled => 'Résilié',
+        };
+    }
+
+    public function getLabel(): string
+    {
+        return $this->label();
+    }
+
+    public function getColor(): string
+    {
+        return match ($this) {
+            self::Trialing => 'info',
+            self::Active => 'success',
+            self::PastDue => 'warning',
+            self::Suspended, self::Cancelled => 'danger',
         };
     }
 }

@@ -1,0 +1,44 @@
+<?php
+
+namespace App\Filament\Resources\MessageLogs;
+
+use App\Filament\Resources\MessageLogs\Pages\ListMessageLogs;
+use App\Filament\Resources\MessageLogs\Tables\MessageLogsTable;
+use App\Models\MessageLog;
+use BackedEnum;
+use Filament\Resources\Resource;
+use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Table;
+use UnitEnum;
+
+class MessageLogResource extends Resource
+{
+    protected static ?string $model = MessageLog::class;
+
+    protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;
+
+    protected static string|UnitEnum|null $navigationGroup = 'Suivi';
+
+    protected static ?string $modelLabel = 'message';
+
+    protected static ?string $pluralModelLabel = 'messages envoyés';
+
+    protected static ?int $navigationSort = 2;
+
+    public static function table(Table $table): Table
+    {
+        return MessageLogsTable::configure($table);
+    }
+
+    public static function canCreate(): bool
+    {
+        return false;
+    }
+
+    public static function getPages(): array
+    {
+        return [
+            'index' => ListMessageLogs::route('/'),
+        ];
+    }
+}

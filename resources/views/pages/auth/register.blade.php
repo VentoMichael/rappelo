@@ -30,6 +30,13 @@
                 placeholder="Plomberie Dupont"
             />
 
+            <!-- Trade -->
+            <flux:select name="trade" :label="__('Votre métier')" required>
+                @foreach (\App\Support\TradeTemplates::options() as $value => $label)
+                    <flux:select.option :value="$value" :selected="old('trade', 'plombier') === $value">{{ $label }}</flux:select.option>
+                @endforeach
+            </flux:select>
+
             <!-- Mobile phone -->
             <flux:input
                 name="phone"

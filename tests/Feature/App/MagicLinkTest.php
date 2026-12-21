@@ -2,7 +2,9 @@
 
 use App\Models\Lead;
 use App\Models\User;
+use App\Notifications\LoginLink;
 use App\Support\MagicLink;
+use Illuminate\Support\Facades\Notification;
 
 test('the link in a notification signs the artisan in and opens the request', function () {
     $user = User::factory()->forCompany()->create();
@@ -31,4 +33,29 @@ test('a tampered link is refused', function () {
 
     $this->get($link)->assertForbidden();
     $this->assertGuest();
+});
+
+test('an artisan asks for a login link from the login page', function () {
+    Notification::fake();
+    $user = User::factory()->forCompany()->create(['email' => 'dupont@example.com']);
+
+    $this->get(route('login'))->assertSee(route('login-link.create'));
+
+    $this->from(route('login-link.create'))
+        ->post(route('login-link.store'), ['email' => 'dupont@example.com'])
+        ->assertRedirect(route('login-link.create'))
+        ->assertSessionHas('status');
+
+    Notification::assertSentTo($user, LoginLink::class);
+});
+
+test('asking a login link for an unknown address gives the same answer and sends nothing', function () {
+    Notification::fake();
+
+    $this->from(route('login-link.create'))
+        ->post(route('login-link.store'), ['email' => 'inconnu@example.com'])
+        ->assertRedirect(route('login-link.create'))
+        ->assertSessionHas('status');
+
+    Notification::assertNothingSent();
 });

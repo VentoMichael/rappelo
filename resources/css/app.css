@@ -29,16 +29,16 @@
     --color-brand-700: #22598e;
     --color-brand-900: #1b3a5c;
 
-    --color-accent: var(--color-neutral-800);
-    --color-accent-content: var(--color-neutral-800);
+    --color-accent: var(--color-brand-600);
+    --color-accent-content: var(--color-brand-700);
     --color-accent-foreground: var(--color-white);
 }
 
 @layer theme {
     .dark {
-        --color-accent: var(--color-white);
-        --color-accent-content: var(--color-white);
-        --color-accent-foreground: var(--color-neutral-800);
+        --color-accent: var(--color-brand-600);
+        --color-accent-content: var(--color-brand-100);
+        --color-accent-foreground: var(--color-white);
     }
 }
 

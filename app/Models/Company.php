@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
+use Laravel\Cashier\Billable;
 
 /**
  * @property int $id
@@ -32,6 +33,10 @@ use Illuminate\Support\Carbon;
  * @property Carbon|null $trial_ends_at
  * @property Carbon|null $grace_ends_at
  * @property Carbon|null $suspended_at
+ * @property Carbon|null $cancelled_at
+ * @property Carbon|null $data_purged_at
+ * @property string|null $missed_call_sms
+ * @property string|null $stripe_id
  * @property int $sms_quota
  * @property int $sms_used_this_month
  * @property int $sms_daily_cap
@@ -41,12 +46,16 @@ use Illuminate\Support\Carbon;
     'name', 'slug', 'phone', 'email', 'twilio_number', 'voice_message', 'postcodes',
     'accepts_urgent', 'notify_via_sms', 'notify_via_mail', 'status', 'trial_ends_at',
     'grace_ends_at', 'suspended_at', 'sms_quota', 'sms_used_this_month', 'sms_daily_cap',
-    'allowed_embed_domains',
+    'allowed_embed_domains', 'cancelled_at', 'data_purged_at', 'missed_call_sms',
 ])]
 class Company extends Model
 {
+    public const DEFAULT_MISSED_CALL_SMS = 'Bonjour, ici {entreprise}. Je suis sur chantier et je n\'ai pas pu décrocher. Décrivez votre demande ici, avec une photo si possible : {lien}. Je vous réponds dès que possible.';
+
+    public const SMS_SAFETY_REMINDER = 'En cas de danger immédiat : 112.';
+
     /** @use HasFactory<CompanyFactory> */
-    use HasFactory, Notifiable;
+    use Billable, HasFactory, Notifiable;
 
     /**
      * Same defaults as the database, so a freshly created model behaves like a loaded one.
@@ -78,6 +87,8 @@ class Company extends Model
             'trial_ends_at' => 'datetime',
             'grace_ends_at' => 'datetime',
             'suspended_at' => 'datetime',
+            'cancelled_at' => 'datetime',
+            'data_purged_at' => 'datetime',
         ];
     }
 
@@ -153,6 +164,7 @@ class Company extends Model
     public function canSendMessages(): bool
     {
         return config('rappelo.sms_enabled')
+            && Setting::get(Setting::SMS_ENABLED, true)
             && $this->isOperational()
             && $this->sms_used_this_month < $this->sms_quota;
     }
@@ -164,7 +176,45 @@ class Company extends Model
             ->where('channel', 'sms')
             ->where('status', MessageStatus::Sent)
             ->where('created_at', '>=', now()->startOfDay())
-            ->count() >= $this->sms_daily_cap;
+            ->count() >= $this->effectiveDailySmsCap();
+    }
+
+    /**
+     * The artisan's own daily cap, lowered by the global cap set in the admin if any.
+     */
+    public function effectiveDailySmsCap(): int
+    {
+        $globalCap = Setting::get(Setting::SMS_DAILY_CAP);
+
+        return $globalCap === null ? $this->sms_daily_cap : min($this->sms_daily_cap, (int) $globalCap);
+    }
+
+    /**
+     * Belgian VAT added to every subscription invoice (Cashier).
+     *
+     * @return list<string>
+     */
+    public function taxRates(): array
+    {
+        $taxRate = config('rappelo.billing.tax_rate');
+
+        return filled($taxRate) ? [(string) $taxRate] : [];
+    }
+
+    /**
+     * @return list<string>
+     */
+    public function preferredLocales(): array
+    {
+        return ['fr-BE', 'fr'];
+    }
+
+    /**
+     * @return HasMany<Invoice, $this>
+     */
+    public function billingInvoices(): HasMany
+    {
+        return $this->hasMany(Invoice::class);
     }
 
     /**
@@ -295,12 +345,21 @@ class Company extends Model
         return $message.' '.config('rappelo.safety_message');
     }
 
+    /**
+     * The SMS sent to a caller the artisan missed. Artisans may write their own
+     * text with the {entreprise} and {lien} placeholders; the emergency reminder
+     * is always kept.
+     */
     public function missedCallSms(string $formUrl): string
     {
-        return sprintf(
-            'Bonjour, ici %s. Je suis sur chantier et je n\'ai pas pu décrocher. Décrivez votre demande ici, avec une photo si possible : %s. Je vous réponds dès que possible. En cas de danger immédiat : 112.',
-            $this->name,
-            $formUrl,
-        );
+        $template = filled($this->missed_call_sms) ? $this->missed_call_sms : self::DEFAULT_MISSED_CALL_SMS;
+
+        $message = strtr($template, ['{entreprise}' => $this->name, '{lien}' => $formUrl]);
+
+        if (! str_contains($message, '112')) {
+            $message .= ' '.self::SMS_SAFETY_REMINDER;
+        }
+
+        return $message;
     }
 }

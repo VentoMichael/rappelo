@@ -2,7 +2,9 @@
 
 namespace App\Enums;
 
-enum CallerType: string
+use Filament\Support\Contracts\HasLabel;
+
+enum CallerType: string implements HasLabel
 {
     case Mobile = 'gsm';
     case Landline = 'fixe';
@@ -17,5 +19,10 @@ enum CallerType: string
             self::Hidden => 'Numéro masqué',
             self::Foreign => 'Numéro étranger',
         };
+    }
+
+    public function getLabel(): string
+    {
+        return $this->label();
     }
 }

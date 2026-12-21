@@ -11,7 +11,10 @@ use App\Models\Lead;
 use App\Models\ServiceType;
 use App\Notifications\ArtisanNewLead;
 use App\Notifications\LeadReceived;
+use App\Services\Turnstile;
+use Illuminate\Http\Client\Request as HttpRequest;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
@@ -134,6 +137,46 @@ test('a filled honeypot pretends success without creating anything', function ()
 
     expect(Lead::query()->count())->toBe(0);
     Notification::assertNothingSent();
+});
+
+test('with Turnstile configured, a request failing the robot check is refused and a passing one is accepted', function () {
+    Notification::fake();
+    config(['rappelo.turnstile.site_key' => 'site-key', 'rappelo.turnstile.secret' => 'secret-key']);
+    Http::fake([Turnstile::VERIFY_URL => Http::sequence()
+        ->push(['success' => false])
+        ->push(['success' => true])]);
+
+    $this->get(route('public.form', $this->company))->assertSee('data-sitekey="site-key"', false);
+
+    $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType, ['cf-turnstile-response' => 'bad']))
+        ->assertUnprocessable()
+        ->assertSee('anti-robot');
+    expect(Lead::query()->count())->toBe(0);
+
+    $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType, ['cf-turnstile-response' => 'good']))
+        ->assertRedirect();
+    expect(Lead::query()->count())->toBe(1);
+    Http::assertSent(fn (HttpRequest $request): bool => $request['secret'] === 'secret-key' && $request['response'] === 'good');
+});
+
+test('a request without the Turnstile token is refused without asking Cloudflare', function () {
+    config(['rappelo.turnstile.site_key' => 'site-key', 'rappelo.turnstile.secret' => 'secret-key']);
+    Http::fake();
+
+    $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType))->assertUnprocessable();
+
+    Http::assertNothingSent();
+});
+
+test('the form still works when Cloudflare cannot be reached', function () {
+    Notification::fake();
+    config(['rappelo.turnstile.site_key' => 'site-key', 'rappelo.turnstile.secret' => 'secret-key']);
+    Http::fake([Turnstile::VERIFY_URL => Http::failedConnection()]);
+
+    $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType, ['cf-turnstile-response' => 'token']))
+        ->assertRedirect();
+
+    expect(Lead::query()->count())->toBe(1);
 });
 
 test('a suspended artisan only shows their phone number', function () {

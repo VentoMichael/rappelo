@@ -2,7 +2,10 @@
 
 namespace App\Providers;
 
+use App\Models\Company;
 use App\Notifications\Channels\SmsChannel;
+use App\Services\Billing\BillingProvider;
+use App\Services\Billing\StripeBillingProvider;
 use App\Services\Sms\LogSmsGateway;
 use App\Services\Sms\SmsGateway;
 use App\Services\Sms\TwilioSmsGateway;
@@ -15,6 +18,7 @@ use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
+use Laravel\Cashier\Cashier;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -30,6 +34,8 @@ class AppServiceProvider extends ServiceProvider
             ),
             default => new LogSmsGateway,
         });
+
+        $this->app->bind(BillingProvider::class, StripeBillingProvider::class);
     }
 
     /**
@@ -38,6 +44,8 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         $this->configureDefaults();
+
+        Cashier::useCustomerModel(Company::class);
 
         Notification::extend('sms', fn ($app) => $app->make(SmsChannel::class));
 

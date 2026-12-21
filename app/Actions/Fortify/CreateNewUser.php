@@ -2,21 +2,22 @@
 
 namespace App\Actions\Fortify;
 
+use App\Actions\Companies\CreateCompany;
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
-use App\Enums\CompanyStatus;
-use App\Models\Company;
 use App\Models\User;
 use App\Support\PhoneNumber;
+use App\Support\TradeTemplates;
 use Closure;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Validator;
-use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
 class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules, ProfileValidationRules;
+
+    public function __construct(private readonly CreateCompany $createCompany) {}
 
     /**
      * Validate and create a newly registered artisan: their company, on a free trial, and their user.
@@ -25,9 +26,10 @@ class CreateNewUser implements CreatesNewUsers
      */
     public function create(array $input): User
     {
-        Validator::make($input, [
+        $validated = Validator::make($input, [
             ...$this->profileRules(),
             'company_name' => ['required', 'string', 'max:120'],
+            'trade' => ['required', Rule::in(array_keys(TradeTemplates::TRADES))],
             'phone' => ['required', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail): void {
                 if (PhoneNumber::normalize((string) $value) === null) {
                     $fail(__('Ce numéro ne semble pas valide.'));
@@ -36,42 +38,13 @@ class CreateNewUser implements CreatesNewUsers
             'password' => $this->passwordRules(),
         ])->validate();
 
-        return DB::transaction(function () use ($input): User {
-            $phone = PhoneNumber::normalize($input['phone']);
-
-            $company = Company::query()->create([
-                'name' => $input['company_name'],
-                'slug' => $this->uniqueSlug($input['company_name']),
-                'phone' => $phone,
-                'email' => Str::lower($input['email']),
-                'status' => CompanyStatus::Trialing,
-                'trial_ends_at' => now()->addDays(config('rappelo.trial_days')),
-            ]);
-
-            foreach (range(1, 5) as $weekday) {
-                $company->availabilityRules()->create(['weekday' => $weekday, 'start_time' => '08:00', 'end_time' => '17:00']);
-            }
-
-            return User::create([
-                'company_id' => $company->id,
-                'name' => $input['name'],
-                'email' => $input['email'],
-                'phone' => $phone,
-                'password' => $input['password'],
-            ]);
-        });
-    }
-
-    private function uniqueSlug(string $name): string
-    {
-        $base = Str::slug($name) ?: 'artisan';
-        $slug = $base;
-        $suffix = 2;
-
-        while (Company::query()->where('slug', $slug)->exists()) {
-            $slug = $base.'-'.$suffix++;
-        }
-
-        return $slug;
+        return $this->createCompany->handle([
+            'company_name' => $validated['company_name'],
+            'trade' => $validated['trade'],
+            'phone' => $validated['phone'],
+            'name' => $validated['name'],
+            'email' => $validated['email'],
+            'password' => $validated['password'],
+        ]);
     }
 }

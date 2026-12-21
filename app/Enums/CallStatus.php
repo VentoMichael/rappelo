@@ -2,7 +2,9 @@
 
 namespace App\Enums;
 
-enum CallStatus: string
+use Filament\Support\Contracts\HasLabel;
+
+enum CallStatus: string implements HasLabel
 {
     case Received = 'received';
     case Texted = 'texted';
@@ -21,5 +23,10 @@ enum CallStatus: string
             self::Blocked => 'SMS bloqué',
             self::Converted => 'Demande reçue',
         };
+    }
+
+    public function getLabel(): string
+    {
+        return $this->label();
     }
 }

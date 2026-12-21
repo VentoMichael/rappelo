@@ -17,6 +17,7 @@ new #[Title('Réglages')] class extends Component {
     public bool $notifyViaSms = true;
     public bool $notifyViaMail = true;
     public string $voiceMessage = '';
+    public string $missedCallSms = '';
     public string $postcodes = '';
     public string $embedDomains = '';
 
@@ -37,6 +38,7 @@ new #[Title('Réglages')] class extends Component {
         $this->notifyViaSms = $company->notify_via_sms;
         $this->notifyViaMail = $company->notify_via_mail;
         $this->voiceMessage = (string) $company->voice_message;
+        $this->missedCallSms = (string) $company->missed_call_sms;
         $this->postcodes = implode(', ', $company->postcodes ?? []);
         $this->embedDomains = implode(', ', $company->allowed_embed_domains ?? []);
 
@@ -75,6 +77,11 @@ new #[Title('Réglages')] class extends Component {
             }],
             'email' => ['required', 'email', 'max:190'],
             'voiceMessage' => ['nullable', 'string', 'max:500'],
+            'missedCallSms' => ['nullable', 'string', 'max:300', function (string $attribute, mixed $value, Closure $fail): void {
+                if (filled($value) && ! str_contains((string) $value, '{lien}')) {
+                    $fail(__('Gardez {lien} dans le message : c\'est le lien vers votre formulaire.'));
+                }
+            }],
             'postcodes' => ['nullable', 'string', 'regex:/^[\d,\s]*$/'],
             'embedDomains' => ['nullable', 'string', 'max:500'],
             'hours.*.start' => ['required_if:hours.*.open,true', 'date_format:H:i'],
@@ -106,6 +113,7 @@ new #[Title('Réglages')] class extends Component {
                 'notify_via_sms' => $this->notifyViaSms,
                 'notify_via_mail' => $this->notifyViaMail,
                 'voice_message' => filled($this->voiceMessage) ? $this->voiceMessage : null,
+                'missed_call_sms' => filled($this->missedCallSms) && trim($this->missedCallSms) !== Company::DEFAULT_MISSED_CALL_SMS ? trim($this->missedCallSms) : null,
                 'postcodes' => $this->splitList($this->postcodes) ?: null,
                 'allowed_embed_domains' => array_map(
                     fn (string $domain) => preg_replace('#^https?://|/.*$#', '', $domain),
@@ -224,6 +232,17 @@ new #[Title('Réglages')] class extends Component {
             <flux:textarea wire:model="voiceMessage" rows="3" :label="__('Ce que l\'appelant entend quand vous ne décrochez pas')"
                            :placeholder="__('Bonjour, vous êtes bien chez :name. Je suis sur chantier…', ['name' => $name])"
                            :description="__('Le rappel des numéros d\'urgence (112, gaz) est toujours ajouté à la fin.')" />
+        </flux:card>
+
+        <flux:card class="space-y-4">
+            <flux:heading>{{ __('SMS envoyé à l\'appelant') }}</flux:heading>
+            <flux:textarea wire:model.live.debounce.400ms="missedCallSms" rows="3" :label="__('Votre texte')"
+                           :placeholder="App\Models\Company::DEFAULT_MISSED_CALL_SMS"
+                           :description="__('{entreprise} est remplacé par votre nom, {lien} par le lien de votre formulaire. Laissez vide pour garder le texte proposé.')" />
+            <div class="rounded-lg bg-zinc-100 p-3 text-sm dark:bg-zinc-700">
+                <div class="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ __('Aperçu') }}</div>
+                {{ (new App\Models\Company(['name' => $name, 'missed_call_sms' => $missedCallSms]))->missedCallSms(url('/d/…')) }}
+            </div>
         </flux:card>
 
         <flux:card class="space-y-4">

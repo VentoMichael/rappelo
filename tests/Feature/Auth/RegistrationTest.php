@@ -17,6 +17,7 @@ test('new users can register with their company on a free trial', function () {
     $response = $this->post(route('register.store'), [
         'name' => 'John Doe',
         'company_name' => 'Plomberie Doe',
+        'trade' => 'plombier',
         'phone' => '0470 12 34 56',
         'email' => 'test@example.com',
         'password' => 'password',
@@ -32,13 +33,15 @@ test('new users can register with their company on a free trial', function () {
     expect($company->name)->toBe('Plomberie Doe')
         ->and($company->slug)->toBe('plomberie-doe')
         ->and($company->phone)->toBe('+32470123456')
-        ->and($company->status)->toBe(CompanyStatus::Trialing);
+        ->and($company->status)->toBe(CompanyStatus::Trialing)
+        ->and($company->serviceTypes()->pluck('label'))->toContain('Fuite d\'eau');
 });
 
 test('registration requires a valid phone number', function () {
     $this->post(route('register.store'), [
         'name' => 'John Doe',
         'company_name' => 'Plomberie Doe',
+        'trade' => 'plombier',
         'phone' => 'abc',
         'email' => 'test@example.com',
         'password' => 'password',

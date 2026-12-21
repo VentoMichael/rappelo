@@ -29,6 +29,9 @@ return Application::configure(basePath: dirname(__DIR__))
 
         $middleware->web(append: [RestrictFraming::class]);
 
+        // Stripe webhooks (Laravel Cashier) are verified by their signature.
+        $middleware->validateCsrfTokens(except: ['stripe/*']);
+
         $middleware->alias([
             'company' => EnsureUserHasCompany::class,
             'operational' => EnsureCompanyIsOperational::class,

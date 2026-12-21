@@ -1,9 +1,11 @@
 <?php
 
+use App\Jobs\HandleMissedCall;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\User;
+use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 
 test('every artisan page renders', function (string $route) {
@@ -67,4 +69,48 @@ test('settings refuse an end time before the start time', function () {
         ->set('hours.2', ['open' => true, 'start' => '17:00', 'end' => '08:00'])
         ->call('save')
         ->assertHasErrors(['hours.2.end']);
+});
+
+test('an artisan writes their own missed call SMS, which must keep the form link', function () {
+    $user = User::factory()->forCompany(Company::factory()->create(['name' => 'Plomberie Dupont']))->create();
+    $this->actingAs($user);
+
+    Livewire::test('pages::app.settings')
+        ->set('missedCallSms', 'Désolé, je suis sur un chantier.')
+        ->call('save')
+        ->assertHasErrors(['missedCallSms']);
+
+    Livewire::test('pages::app.settings')
+        ->set('missedCallSms', '{entreprise} vous rappelle vite. Expliquez-moi tout ici : {lien}')
+        ->call('save')
+        ->assertHasNoErrors();
+
+    expect($user->company->fresh()->missedCallSms('https://rappelo.test/d/x'))
+        ->toBe('Plomberie Dupont vous rappelle vite. Expliquez-moi tout ici : https://rappelo.test/d/x En cas de danger immédiat : 112.');
+});
+
+test('an artisan simulates a missed call to their own mobile, a few times an hour at most', function () {
+    Queue::fake();
+    $user = User::factory()->forCompany(Company::factory()->create(['phone' => '+32470123456']))->create();
+    $this->actingAs($user);
+
+    $page = Livewire::test('pages::app.integration')->assertSet('testPhone', '0470 12 34 56');
+
+    $page->call('simulateMissedCall')->call('simulateMissedCall')->call('simulateMissedCall')->assertHasNoErrors();
+    $page->call('simulateMissedCall')->assertHasErrors(['testPhone']);
+
+    Queue::assertPushed(HandleMissedCall::class, 3);
+    Queue::assertPushed(HandleMissedCall::class, fn (HandleMissedCall $job): bool => $job->from === '+32470123456' && $job->company->is($user->company));
+});
+
+test('the missed call simulator refuses a landline', function () {
+    Queue::fake();
+    $this->actingAs(User::factory()->forCompany()->create());
+
+    Livewire::test('pages::app.integration')
+        ->set('testPhone', '02 123 45 67')
+        ->call('simulateMissedCall')
+        ->assertHasErrors(['testPhone']);
+
+    Queue::assertNothingPushed();
 });
