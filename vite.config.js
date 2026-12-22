@@ -22,6 +22,14 @@ export default defineConfig({
     ]),
     server: {
         cors: true,
+        // In Docker, listen outside the container but let the browser use localhost.
+        ...(process.env.VITE_HOST
+            ? {
+                  host: '0.0.0.0',
+                  strictPort: true,
+                  hmr: { host: process.env.VITE_HOST },
+              }
+            : {}),
         watch: {
             ignored: [
                 '**/.agents/**',

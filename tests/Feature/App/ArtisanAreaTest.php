@@ -1,11 +1,10 @@
 <?php
 
-use App\Jobs\HandleMissedCall;
+use App\Enums\CompanyStatus;
 use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\User;
-use Illuminate\Support\Facades\Queue;
 use Livewire\Livewire;
 
 test('every artisan page renders', function (string $route) {
@@ -89,28 +88,20 @@ test('an artisan writes their own missed call SMS, which must keep the form link
         ->toBe('Plomberie Dupont vous rappelle vite. Expliquez-moi tout ici : https://rappelo.test/d/x En cas de danger immédiat : 112.');
 });
 
-test('an artisan simulates a missed call to their own mobile, a few times an hour at most', function () {
-    Queue::fake();
-    $user = User::factory()->forCompany(Company::factory()->create(['phone' => '+32470123456']))->create();
-    $this->actingAs($user);
+test('a user without a company sees nobody\'s requests', function () {
+    Lead::factory()->create();
 
-    $page = Livewire::test('pages::app.integration')->assertSet('testPhone', '0470 12 34 56');
+    $this->actingAs(User::factory()->create());
+    expect(Lead::query()->count())->toBe(0);
 
-    $page->call('simulateMissedCall')->call('simulateMissedCall')->call('simulateMissedCall')->assertHasNoErrors();
-    $page->call('simulateMissedCall')->assertHasErrors(['testPhone']);
-
-    Queue::assertPushed(HandleMissedCall::class, 3);
-    Queue::assertPushed(HandleMissedCall::class, fn (HandleMissedCall $job): bool => $job->from === '+32470123456' && $job->company->is($user->company));
+    $this->actingAs(User::factory()->create(['is_admin' => true]));
+    expect(Lead::query()->count())->toBe(1);
 });
 
-test('the missed call simulator refuses a landline', function () {
-    Queue::fake();
-    $this->actingAs(User::factory()->forCompany()->create());
+test('an ended trial is not presented as a failed payment', function () {
+    $user = User::factory()->forCompany(Company::factory()->create(['status' => CompanyStatus::PastDue, 'grace_ends_at' => now()->addDays(5)]))->create();
 
-    Livewire::test('pages::app.integration')
-        ->set('testPhone', '02 123 45 67')
-        ->call('simulateMissedCall')
-        ->assertHasErrors(['testPhone']);
-
-    Queue::assertNothingPushed();
+    $this->actingAs($user)->get(route('app.leads'))
+        ->assertSee('Votre essai gratuit est terminé')
+        ->assertDontSee('Votre dernier paiement n\'est pas passé');
 });

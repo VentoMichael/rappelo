@@ -28,6 +28,7 @@ class CreateCompany
             $company = Company::query()->create([
                 'name' => $input['company_name'],
                 'slug' => $this->uniqueSlug($input['company_name']),
+                'trade' => $input['trade'],
                 'phone' => $phone,
                 'email' => $email,
                 'status' => CompanyStatus::Trialing,

@@ -5,25 +5,32 @@ namespace App\Models;
 use App\Enums\AppointmentStatus;
 use App\Enums\CompanyStatus;
 use App\Enums\LeadSource;
+use App\Enums\LeadStatus;
 use App\Enums\MessageStatus;
 use App\Services\Peppol\UblInvoice;
 use App\Support\Locales;
 use App\Support\PhoneNumber;
+use App\Support\TradeTemplates;
 use Carbon\CarbonImmutable;
+use Carbon\CarbonInterface;
 use Database\Factories\CompanyFactory;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Carbon;
 use Laravel\Cashier\Billable;
+use NotificationChannels\WebPush\PushSubscription;
 
 /**
  * @property int $id
  * @property string $name
  * @property string $slug
+ * @property string|null $trade
  * @property string $phone
  * @property string $email
  * @property string $locale
@@ -51,7 +58,7 @@ use Laravel\Cashier\Billable;
  * @property list<string>|null $allowed_embed_domains
  */
 #[Fillable([
-    'name', 'slug', 'phone', 'email', 'twilio_number', 'voice_message', 'postcodes',
+    'name', 'slug', 'trade', 'phone', 'email', 'twilio_number', 'voice_message', 'postcodes',
     'accepts_urgent', 'notify_via_sms', 'notify_via_mail', 'status', 'trial_ends_at',
     'grace_ends_at', 'suspended_at', 'sms_quota', 'sms_used_this_month', 'sms_daily_cap',
     'allowed_embed_domains', 'cancelled_at', 'data_purged_at', 'missed_call_sms',
@@ -166,6 +173,43 @@ class Company extends Model implements HasLocalePreference
         return $this->hasMany(MessageLog::class);
     }
 
+    public function routeNotificationForSms(): string
+    {
+        return $this->phone;
+    }
+
+    /**
+     * Push notifications go to every device on which someone from this
+     * company turned them on.
+     *
+     * @return Collection<int, PushSubscription>
+     */
+    public function routeNotificationForWebPush(): Collection
+    {
+        return PushSubscription::query()
+            ->whereHasMorph('subscribable', User::class, fn (Builder $query): Builder => $query->where('company_id', $this->id))
+            ->get();
+    }
+
+    /**
+     * Turning notifications on from a device is the artisan's consent, so
+     * there is no separate setting: no device, no push.
+     */
+    public function canReceivePush(): bool
+    {
+        return filled(config('webpush.vapid.public_key'))
+            && filled(config('webpush.vapid.private_key'))
+            && $this->routeNotificationForWebPush()->isNotEmpty();
+    }
+
+    /**
+     * Requests that wait for an answer from the artisan.
+     */
+    public function openLeadsCount(): int
+    {
+        return $this->leads()->whereIn('status', [LeadStatus::New, LeadStatus::CallingBack])->count();
+    }
+
     public function isOperational(): bool
     {
         return $this->status->isOperational();
@@ -177,6 +221,14 @@ class Company extends Model implements HasLocalePreference
             && Setting::get(Setting::SMS_ENABLED, true)
             && $this->isOperational()
             && $this->sms_used_this_month < $this->sms_quota;
+    }
+
+    /**
+     * Whether an SMS sent now would leave: service, monthly quota and daily cap.
+     */
+    public function canSendSmsNow(): bool
+    {
+        return $this->canSendMessages() && ! $this->hasReachedDailySmsCap();
     }
 
     public function hasReachedDailySmsCap(): bool
@@ -286,6 +338,41 @@ class Company extends Model implements HasLocalePreference
     }
 
     /**
+     * Other artisans of the same trade who work in the client's area, to help a
+     * client this artisan has to refuse. Those who named the postcode come
+     * first; the order then changes from one request to the next, so that
+     * nobody is always recommended first.
+     *
+     * @return Collection<int, Company>
+     */
+    public function alternativesFor(Lead $lead, int $limit = 3): Collection
+    {
+        $isPractice = $lead->isTest() && app()->isProduction();
+
+        if ($this->trade === null || $this->trade === TradeTemplates::OTHER || $isPractice) {
+            return new Collection;
+        }
+
+        $postcode = $lead->customer->postcode;
+
+        return self::query()
+            ->whereKeyNot($this->id)
+            ->where('trade', $this->trade)
+            ->whereIn('status', CompanyStatus::operational())
+            ->when($lead->is_urgent, fn (Builder $query): Builder => $query->where('accepts_urgent', true))
+            ->where(fn (Builder $query): Builder => $query
+                ->whereNull('postcodes')
+                ->when(filled($postcode), fn (Builder $query): Builder => $query->orWhereJsonContains('postcodes', $postcode)))
+            ->get()
+            ->sortBy([
+                fn (Company $a, Company $b): int => blank($a->postcodes) <=> blank($b->postcodes),
+                fn (Company $a, Company $b): int => crc32("{$lead->id}-{$a->id}") <=> crc32("{$lead->id}-{$b->id}"),
+            ])
+            ->take($limit)
+            ->values();
+    }
+
+    /**
      * Short text told to the client about when the artisan will answer.
      * Built from the artisan's opening hours so we never promise what they cannot keep.
      */
@@ -368,6 +455,20 @@ class Company extends Model implements HasLocalePreference
         }
 
         return $suggestions;
+    }
+
+    /**
+     * Whether a confirmed appointment of another request overlaps this period.
+     */
+    public function isBooked(CarbonInterface $startsAt, CarbonInterface $endsAt, Lead $except): bool
+    {
+        return $this->appointments()
+            ->withoutGlobalScopes()
+            ->where('status', AppointmentStatus::Confirmed)
+            ->where('lead_id', '!=', $except->id)
+            ->where('starts_at', '<', $endsAt)
+            ->where('ends_at', '>', $startsAt)
+            ->exists();
     }
 
     /**

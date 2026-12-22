@@ -3,45 +3,41 @@
 namespace App\Notifications;
 
 use App\Models\Appointment;
-use App\Models\Company;
+use App\Models\Lead;
 use App\Notifications\Messages\SmsMessage;
 use Illuminate\Notifications\Messages\MailMessage;
 
-class AppointmentConfirmed extends CompanyNotification
+class AppointmentConfirmed extends ClientNotification
 {
-    public function __construct(public Appointment $appointment) {}
+    public function __construct(public Appointment $appointment, public bool $isMoved = false) {}
 
-    public function company(): Company
+    public function origin(): Lead
     {
-        return $this->appointment->company;
-    }
-
-    protected function channels(object $notifiable): array
-    {
-        return $this->customerChannels($notifiable);
+        return $this->appointment->lead;
     }
 
     public function toSms(object $notifiable): SmsMessage
     {
-        return new SmsMessage(
-            $this->company(),
-            'customer_appointment_confirmed',
-            __(':company : rendez-vous confirmé le :slot. Vous recevrez un rappel la veille. Détails : :url', [
-                'company' => $this->company()->name,
-                'slot' => lcfirst($this->appointment->label()),
-                'url' => $this->appointment->lead->trackingUrl(),
-            ]),
-            $this->appointment->lead,
-        );
+        $data = ['company' => $this->company()->name, 'slot' => lcfirst($this->appointment->label())];
+
+        return $this->sms('customer_appointment_confirmed', implode(' ', array_filter([
+            $this->isMoved
+                ? __(':company : rendez-vous déplacé au :slot.', $data)
+                : __(':company : rendez-vous confirmé le :slot.', $data),
+            $this->appointment->willBeReminded() ? __('Vous recevrez un rappel la veille.') : null,
+            __('Détails : :url', ['url' => $this->appointment->lead->trackingUrl()]),
+        ])));
     }
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject(__('Rendez-vous confirmé – :company', ['company' => $this->company()->name]))
-            ->greeting(__('Bonjour,'))
-            ->line(__('Votre rendez-vous est confirmé : :slot.', ['slot' => lcfirst($this->appointment->label())]))
-            ->action(__('Voir ou déplacer'), $this->appointment->lead->trackingUrl())
-            ->salutation($this->company()->name);
+        $data = ['company' => $this->company()->name, 'slot' => lcfirst($this->appointment->label())];
+
+        return $this->mailFromCompany($this->isMoved ? __('Rendez-vous déplacé – :company', $data) : __('Rendez-vous confirmé – :company', $data))
+            ->tone('success')
+            ->line($this->isMoved ? __('Votre rendez-vous est déplacé.') : __('Votre rendez-vous est confirmé.'))
+            ->highlight($this->appointment->label())
+            ->lineIf($this->appointment->willBeReminded(), __('Vous recevrez un rappel la veille.'))
+            ->action(__('Voir ou déplacer'), $this->appointment->lead->trackingUrl());
     }
 }

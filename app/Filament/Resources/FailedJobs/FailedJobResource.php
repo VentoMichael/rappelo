@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\FailedJobs;
 
+use App\Filament\Concerns\HasSentenceCaseLabels;
 use App\Filament\Resources\FailedJobs\Pages\ListFailedJobs;
 use App\Filament\Resources\FailedJobs\Tables\FailedJobsTable;
 use App\Models\FailedJob;
@@ -13,6 +14,8 @@ use UnitEnum;
 
 class FailedJobResource extends Resource
 {
+    use HasSentenceCaseLabels;
+
     protected static ?string $model = FailedJob::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedExclamationTriangle;

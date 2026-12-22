@@ -25,9 +25,15 @@
 
     --color-brand-50: #eef4fa;
     --color-brand-100: #d7e5f3;
+    --color-brand-200: #b6cfe9;
+    --color-brand-300: #86b0da;
+    --color-brand-400: #538cc6;
+    --color-brand-500: #3479b9;
     --color-brand-600: #2a6fb0;
     --color-brand-700: #22598e;
+    --color-brand-800: #1f4a74;
     --color-brand-900: #1b3a5c;
+    --color-brand-950: #10233a;
 
     --color-accent: var(--color-brand-600);
     --color-accent-content: var(--color-brand-700);
@@ -53,6 +59,21 @@
     }
 }
 
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+    }
+
+    body {
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+    }
+
+    h1, h2, h3 {
+        text-wrap: balance;
+    }
+}
+
 [data-flux-field]:not(ui-radio, ui-checkbox) {
     @apply grid gap-2;
 }
@@ -70,3 +91,14 @@ select:focus[data-flux-control] {
 /* \[:where(&)\]:size-4 {
     @apply size-4;
 } */
+
+/* Flux writes these callouts in light orange and light green, hard to read in daylight. */
+:root:not(.dark) [data-flux-callout]:is([class*="color-amber-50"], [class*="color-yellow-50"]) {
+    --callout-heading: var(--color-amber-900);
+    --callout-text: var(--color-amber-800);
+}
+
+:root:not(.dark) [data-flux-callout][class*="color-green-50"] {
+    --callout-heading: var(--color-green-900);
+    --callout-text: var(--color-green-800);
+}

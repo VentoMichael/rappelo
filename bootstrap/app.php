@@ -2,7 +2,7 @@
 
 use App\Http\Middleware\EnsureCompanyIsOperational;
 use App\Http\Middleware\EnsureUserHasCompany;
-use App\Http\Middleware\RestrictFraming;
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
 use App\Http\Middleware\ValidateTwilioSignature;
 use Illuminate\Foundation\Application;
@@ -22,14 +22,24 @@ return Application::configure(basePath: dirname(__DIR__))
         },
     )
     ->withMiddleware(function (Middleware $middleware): void {
+        // A web server or tunnel on this machine ends HTTPS for us. Without this,
+        // links would start with http:// and Twilio signatures would not match.
+        $middleware->trustProxies(at: ['127.0.0.1', '::1']);
+
+        // Password reset links are built from the address of the request: only ours is accepted.
+        $middleware->trustHosts();
+
+        // A new password signs out every other device.
+        $middleware->authenticateSessions();
+
         // Public form, iframe, tracking page and webhooks: no session, no CSRF.
         $middleware->group('public', [
             SubstituteBindings::class,
-            RestrictFraming::class,
+            SecurityHeaders::class,
             SetLocale::class,
         ]);
 
-        $middleware->web(append: [RestrictFraming::class, SetLocale::class]);
+        $middleware->web(append: [SecurityHeaders::class, SetLocale::class]);
 
         // Stripe webhooks (Laravel Cashier) are verified by their signature.
         $middleware->validateCsrfTokens(except: ['stripe/*']);

@@ -9,6 +9,8 @@ use App\Models\MessageLog;
 use App\Notifications\MissedCallFollowUp;
 use App\Notifications\MissedCallNoSms;
 use App\Notifications\MissedCallTexted;
+use App\Services\Sms\SmsFailed;
+use App\Services\Sms\SmsGateway;
 use Illuminate\Notifications\AnonymousNotifiable;
 use Illuminate\Support\Facades\Notification;
 
@@ -104,4 +106,36 @@ test('a webhook retried by Twilio does not text the caller twice', function () {
 
     expect(Call::query()->count())->toBe(1);
     Notification::assertSentOnDemandTimes(MissedCallFollowUp::class, 1);
+});
+
+test('the artisan is asked to call back when the SMS provider refuses the SMS', function () {
+    $this->mock(SmsGateway::class)->shouldReceive('send')->andThrow(new SmsFailed('Unverified number'));
+    $company = Company::factory()->create(['notify_via_sms' => false]);
+
+    (new HandleMissedCall($company, '+32478112233', 'CA1'))->handle();
+
+    expect(Call::query()->sole()->status)->toBe(CallStatus::NotTexted)
+        ->and(MessageLog::query()->pluck('template')->all())->toBe(['customer_missed_call', 'artisan_missed_call_no_sms']);
+});
+
+test('a simulated call neither waits for nor starts the 24 hour pause of a real caller', function () {
+    Notification::fake();
+    $company = Company::factory()->create();
+
+    foreach (['TEST-1', 'CA1', 'TEST-2', 'CA2'] as $callSid) {
+        (new HandleMissedCall($company, '+32478112233', $callSid))->handle();
+    }
+
+    expect(Call::query()->orderBy('id')->pluck('status')->all())
+        ->toBe([CallStatus::Texted, CallStatus::Texted, CallStatus::Texted, CallStatus::AlreadyTexted]);
+});
+
+test('a call whose handling crashed before the SMS is handled again', function () {
+    Notification::fake();
+    $company = Company::factory()->create();
+    Call::factory()->for($company)->create(['provider_call_sid' => 'CA1', 'from_number' => '+32478112233', 'status' => CallStatus::Received, 'sms_sent_at' => null]);
+
+    (new HandleMissedCall($company, '+32478112233', 'CA1'))->handle();
+
+    expect(Call::query()->sole()->status)->toBe(CallStatus::Texted);
 });

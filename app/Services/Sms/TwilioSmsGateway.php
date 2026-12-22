@@ -2,35 +2,35 @@
 
 namespace App\Services\Sms;
 
-use Illuminate\Http\Client\ConnectionException;
-use Illuminate\Support\Facades\Http;
+use Illuminate\Http\Client\PendingRequest;
+use Illuminate\Http\Client\Response;
+use SensitiveParameter;
 
-class TwilioSmsGateway implements SmsGateway
+class TwilioSmsGateway extends HttpSmsGateway
 {
     public function __construct(
         private readonly string $accountSid,
-        private readonly string $authToken,
+        #[SensitiveParameter] private readonly string $authToken,
     ) {}
 
-    public function send(string $from, string $to, string $body): string
+    protected function name(): string
     {
-        try {
-            $response = Http::asForm()
-                ->withBasicAuth($this->accountSid, $this->authToken)
-                ->timeout(10)
-                ->post("https://api.twilio.com/2010-04-01/Accounts/{$this->accountSid}/Messages.json", [
-                    'From' => $from,
-                    'To' => $to,
-                    'Body' => $body,
-                ]);
-        } catch (ConnectionException $exception) {
-            throw new SmsFailed('Twilio unreachable: '.$exception->getMessage(), previous: $exception);
-        }
+        return 'Twilio';
+    }
 
-        if ($response->failed()) {
-            throw new SmsFailed('Twilio refused the SMS: '.$response->json('message', $response->body()));
-        }
+    protected function request(PendingRequest $http, string $from, string $to, string $body): Response
+    {
+        return $http->asForm()
+            ->withBasicAuth($this->accountSid, $this->authToken)
+            ->post("https://api.twilio.com/2010-04-01/Accounts/{$this->accountSid}/Messages.json", [
+                'From' => $from,
+                'To' => $to,
+                'Body' => $body,
+            ]);
+    }
 
+    protected function messageId(Response $response): string
+    {
         return (string) $response->json('sid');
     }
 }

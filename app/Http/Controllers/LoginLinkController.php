@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Notifications\LoginLink;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 use Illuminate\View\View;
 
 /**
@@ -26,7 +27,11 @@ class LoginLinkController extends Controller
     {
         $validated = $request->validate(['email' => ['required', 'email', 'max:190']]);
 
-        User::query()->where('email', $validated['email'])->first()?->notify(new LoginLink);
+        User::query()
+            ->where('email', Str::lower($validated['email']))
+            ->where('is_admin', false)
+            ->first()
+            ?->notify(new LoginLink);
 
         return back()->with('status', __('Si un compte existe pour cette adresse, un lien de connexion vient d\'y être envoyé.'));
     }

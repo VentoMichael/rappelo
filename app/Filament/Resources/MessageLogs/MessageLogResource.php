@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\MessageLogs;
 
+use App\Filament\Concerns\HasSentenceCaseLabels;
 use App\Filament\Resources\MessageLogs\Pages\ListMessageLogs;
 use App\Filament\Resources\MessageLogs\Tables\MessageLogsTable;
 use App\Models\MessageLog;
@@ -13,6 +14,8 @@ use UnitEnum;
 
 class MessageLogResource extends Resource
 {
+    use HasSentenceCaseLabels;
+
     protected static ?string $model = MessageLog::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedChatBubbleLeftRight;

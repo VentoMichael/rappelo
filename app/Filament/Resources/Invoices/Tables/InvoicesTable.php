@@ -34,10 +34,11 @@ class InvoicesTable
                     ->formatStateUsing(fn (Invoice $record): string => $record->period_start?->format('d/m').' → '.$record->period_end?->format('d/m/Y'))
                     ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('amount_excl_vat')->label(__('HTVA'))->money('EUR', divideBy: 100)
-                    ->summarize(Sum::make()->label(__('Total HTVA'))->money('EUR', divideBy: 100)),
+                    ->summarize(Sum::make()->label(__('Total HTVA'))->money('EUR', divideBy: 100))
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('vat')->label(__('TVA'))->money('EUR', divideBy: 100)
                     ->summarize(Sum::make()->label(__('Total TVA'))->money('EUR', divideBy: 100))
-                    ->toggleable(),
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('amount_incl_vat')->label(__('TVAC'))->money('EUR', divideBy: 100)
                     ->summarize(Sum::make()->label(__('Total TVAC'))->money('EUR', divideBy: 100)),
                 TextColumn::make('status')

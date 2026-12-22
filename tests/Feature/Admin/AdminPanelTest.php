@@ -155,3 +155,15 @@ test('the global daily cap lowers each artisan cap', function () {
 
     expect($company->effectiveDailySmsCap())->toBe(5);
 });
+
+test('admins sign in on the normal login page, which asks for the two-factor code', function () {
+    $this->get('/admin')->assertRedirect(route('login'));
+    $this->get('/admin/login')->assertNotFound();
+});
+
+test('the admin cannot be shown inside another site', function () {
+    $this->actingAs(admin())
+        ->get('/admin')
+        ->assertHeader('Content-Security-Policy', "frame-ancestors 'self'")
+        ->assertHeader('X-Content-Type-Options', 'nosniff');
+});

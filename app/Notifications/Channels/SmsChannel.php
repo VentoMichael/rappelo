@@ -4,6 +4,7 @@ namespace App\Notifications\Channels;
 
 use App\Enums\MessageStatus;
 use App\Models\MessageLog;
+use App\Notifications\CompanyNotification;
 use App\Notifications\Messages\SmsMessage;
 use App\Services\Sms\SmsFailed;
 use App\Services\Sms\SmsGateway;
@@ -39,7 +40,7 @@ class SmsChannel
             return;
         }
 
-        $log = fn (MessageStatus $status, ?string $providerId = null): MessageLog => MessageLog::query()->create([
+        $log = fn (MessageStatus $status, ?string $providerId = null, ?string $error = null): MessageLog => MessageLog::query()->create([
             'company_id' => $company->id,
             'lead_id' => $message->lead?->id,
             'channel' => 'sms',
@@ -48,10 +49,12 @@ class SmsChannel
             'body' => $message->body,
             'provider_id' => $providerId,
             'status' => $status,
-            'cost' => $status === MessageStatus::Sent ? config('rappelo.sms_cost') : null,
+            'error' => $error,
+            'is_test' => $notification instanceof CompanyNotification && $notification->isTest(),
+            'cost' => $status === MessageStatus::Sent ? config('rappelo.sms_cost') * $message->parts() : null,
         ]);
 
-        if (! PhoneNumber::isBelgianMobile($to) || ! $company->canSendMessages() || $company->hasReachedDailySmsCap()) {
+        if (! PhoneNumber::isBelgianMobile($to) || ! $company->canSendSmsNow()) {
             $log(MessageStatus::Blocked);
 
             return;
@@ -61,7 +64,7 @@ class SmsChannel
             $providerId = $this->gateway->send($company->twilio_number ?? config('rappelo.sms_from'), $to, $message->body);
         } catch (SmsFailed $exception) {
             Log::warning($exception->getMessage(), ['company_id' => $company->id, 'template' => $message->template]);
-            $log(MessageStatus::Failed);
+            $log(MessageStatus::Failed, error: $exception->getMessage());
 
             throw $exception;
         }

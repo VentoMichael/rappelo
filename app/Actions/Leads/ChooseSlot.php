@@ -5,6 +5,7 @@ namespace App\Actions\Leads;
 use App\Enums\AppointmentStatus;
 use App\Enums\LeadStatus;
 use App\Models\Appointment;
+use App\Models\Company;
 use App\Models\Lead;
 use App\Models\SlotProposal;
 use App\Notifications\AppointmentBooked;
@@ -17,6 +18,8 @@ class ChooseSlot
     public function handle(Lead $lead, int $slotId): Appointment
     {
         $appointment = DB::transaction(function () use ($lead, $slotId): Appointment {
+            // Two clients may confirm the same time at once: one waits for the other.
+            Company::query()->whereKey($lead->company_id)->lockForUpdate()->firstOrFail();
             $lead = Lead::query()->withoutGlobalScopes()->lockForUpdate()->findOrFail($lead->id);
 
             if ($lead->status !== LeadStatus::SlotsProposed) {
@@ -30,6 +33,10 @@ class ChooseSlot
                 throw ValidationException::withMessages(['slot' => __('Ce créneau n\'est plus disponible.')]);
             }
 
+            if ($lead->isSlotTaken($slot)) {
+                throw ValidationException::withMessages(['slot' => __('Ce créneau vient d\'être pris par un autre client.')]);
+            }
+
             $slot->update(['chosen_at' => now()]);
             $lead->update(['status' => LeadStatus::Confirmed]);
 
@@ -39,7 +46,6 @@ class ChooseSlot
                 'starts_at' => $slot->starts_at,
                 'ends_at' => $slot->ends_at,
                 'status' => AppointmentStatus::Confirmed,
-                'customer_confirmed_at' => now(),
             ]);
         });
 

@@ -6,16 +6,19 @@ use App\Actions\Companies\CreateCompany;
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\User;
-use App\Support\PhoneNumber;
+use App\Rules\ValidPhoneNumber;
 use App\Support\TradeTemplates;
-use Closure;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\ValidationException;
 use Laravel\Fortify\Contracts\CreatesNewUsers;
 
 class CreateNewUser implements CreatesNewUsers
 {
     use PasswordValidationRules, ProfileValidationRules;
+
+    private const ACCOUNTS_PER_HOUR = 5;
 
     public function __construct(private readonly CreateCompany $createCompany) {}
 
@@ -30,13 +33,14 @@ class CreateNewUser implements CreatesNewUsers
             ...$this->profileRules(),
             'company_name' => ['required', 'string', 'max:120'],
             'trade' => ['required', Rule::in(array_keys(TradeTemplates::TRADES))],
-            'phone' => ['required', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail): void {
-                if (PhoneNumber::normalize((string) $value) === null) {
-                    $fail(__('Ce numéro ne semble pas valide.'));
-                }
-            }],
+            'phone' => ['required', 'string', 'max:30', new ValidPhoneNumber],
             'password' => $this->passwordRules(),
         ])->validate();
+
+        // Each account can send SMS during its trial: nobody needs to open them in bulk.
+        if (! RateLimiter::attempt('register:'.request()->ip(), self::ACCOUNTS_PER_HOUR, fn (): bool => true, 3600)) {
+            throw ValidationException::withMessages(['email' => __('Trop de comptes créés depuis cette connexion. Réessayez dans une heure.')]);
+        }
 
         return $this->createCompany->handle([
             'company_name' => $validated['company_name'],

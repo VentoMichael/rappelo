@@ -75,3 +75,14 @@ test('an artisan can choose the language of their dashboard', function () {
         ->get(route('app.subscription'))
         ->assertSee('<html lang="en"', false);
 });
+
+test('plurals are in the language of the page, French included', function (string $locale, string $one, string $many) {
+    app()->setLocale($locale);
+
+    expect(trans_choice(':count demande à traiter|:count demandes à traiter', 1, ['count' => 1]))->toBe($one)
+        ->and(trans_choice(':count demande à traiter|:count demandes à traiter', 2, ['count' => 2]))->toBe($many);
+})->with([
+    ['fr', '1 demande à traiter', '2 demandes à traiter'],
+    ['en', '1 request to handle', '2 requests to handle'],
+    ['nl', '1 aanvraag te behandelen', '2 aanvragen te behandelen'],
+]);

@@ -41,45 +41,78 @@ new #[Title('Clients')] class extends Component {
             ->paginate(25);
     }
 
-    public function formatPhone(?string $phone): string
+
+    public function initials(string $name): string
     {
-        return PhoneNumber::format($phone);
+        return collect(preg_split('/\s+/', trim($name)) ?: [])
+            ->filter()
+            ->take(2)
+            ->map(fn (string $word): string => mb_strtoupper(mb_substr($word, 0, 1)))
+            ->implode('');
     }
 }; ?>
 
 <div class="mx-auto w-full max-w-4xl space-y-6">
-    <div class="flex flex-wrap items-center justify-between gap-3">
-        <flux:heading size="xl" level="1">{{ __('Clients') }}</flux:heading>
-        <div class="flex gap-2">
-            <flux:button size="sm" icon="arrow-down-tray" :href="route('app.export.customers')">{{ __('Clients (CSV)') }}</flux:button>
-            <flux:button size="sm" icon="arrow-down-tray" :href="route('app.export.leads')">{{ __('Demandes (CSV)') }}</flux:button>
-        </div>
-    </div>
+    <x-page-header
+        :title="__('Clients')"
+        :subtitle="$this->customers->total() > 0 && $search === '' ? trans_choice(':count client|:count clients', $this->customers->total(), ['count' => $this->customers->total()]) : null"
+    >
+        <flux:dropdown position="bottom" align="end">
+            <flux:button size="sm" icon="arrow-down-tray" icon:trailing="chevron-down">{{ __('Exporter') }}</flux:button>
+            <flux:menu>
+                <flux:menu.item icon="users" :href="route('app.export.customers')">{{ __('Clients (CSV)') }}</flux:menu.item>
+                <flux:menu.item icon="inbox" :href="route('app.export.leads')">{{ __('Demandes (CSV)') }}</flux:menu.item>
+            </flux:menu>
+        </flux:dropdown>
+    </x-page-header>
 
-    <flux:input wire:model.live.debounce.300ms="search" icon="magnifying-glass" :placeholder="__('Nom, téléphone, e-mail ou code postal')" />
+    <flux:input
+        wire:model.live.debounce.300ms="search"
+        type="search"
+        icon="magnifying-glass"
+        clearable
+        :placeholder="__('Nom, téléphone, code postal…')"
+        :aria-label="__('Rechercher un client')"
+        class="[&_input]:h-12 [&_input]:text-base"
+    />
 
-    <flux:table :paginate="$this->customers">
-        <flux:table.columns>
-            <flux:table.column>{{ __('Nom') }}</flux:table.column>
-            <flux:table.column>{{ __('Téléphone') }}</flux:table.column>
-            <flux:table.column class="max-sm:hidden">{{ __('Code postal') }}</flux:table.column>
-            <flux:table.column>{{ __('Demandes') }}</flux:table.column>
-        </flux:table.columns>
-        <flux:table.rows>
+    @if ($this->customers->isNotEmpty())
+        <ul class="divide-y divide-zinc-100 overflow-hidden rounded-2xl border border-zinc-200 bg-white shadow-xs dark:divide-zinc-800 dark:border-zinc-800 dark:bg-zinc-900" wire:loading.class="opacity-60" wire:target="search">
             @foreach ($this->customers as $customer)
-                <flux:table.row :key="$customer->id">
-                    <flux:table.cell>
-                        <flux:link :href="route('app.customers.show', $customer)" wire:navigate>{{ $customer->name }}</flux:link>
-                    </flux:table.cell>
-                    <flux:table.cell>
-                        @if ($customer->phone)
-                            <a href="tel:{{ $customer->phone }}">{{ $this->formatPhone($customer->phone) }}</a>
-                        @endif
-                    </flux:table.cell>
-                    <flux:table.cell class="max-sm:hidden">{{ $customer->postcode }}</flux:table.cell>
-                    <flux:table.cell>{{ $customer->leads_count }}</flux:table.cell>
-                </flux:table.row>
+                <li wire:key="customer-{{ $customer->id }}" class="flex items-center gap-2 pe-3">
+                    <a href="{{ route('app.customers.show', $customer) }}" wire:navigate class="flex min-w-0 flex-1 items-center gap-3 px-4 py-3 transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-brand-600 sm:gap-4 dark:hover:bg-zinc-800/60">
+                        <span class="flex size-11 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-700 dark:bg-brand-950 dark:text-brand-300" aria-hidden="true">{{ $this->initials($customer->name) }}</span>
+                        <span class="min-w-0 flex-1">
+                            <span class="block truncate font-semibold text-zinc-900 dark:text-white">{{ $customer->name }}</span>
+                            <span class="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-zinc-500 dark:text-zinc-400">
+                                @if ($customer->phone)
+                                    <span class="tabular-nums">{{ PhoneNumber::format($customer->phone) }}</span>
+                                @endif
+                                @if ($customer->postcode)
+                                    <span class="inline-flex items-center gap-1"><flux:icon.map-pin variant="micro" />{{ $customer->postcode }}</span>
+                                @endif
+                                <span class="inline-flex items-center gap-1"><flux:icon.inbox variant="micro" />{{ trans_choice(':count demande|:count demandes', $customer->leads_count, ['count' => $customer->leads_count]) }}</span>
+                            </span>
+                        </span>
+                        <flux:icon.chevron-right variant="mini" class="shrink-0 text-zinc-400 max-sm:hidden" />
+                    </a>
+                    @if ($customer->phone)
+                        <flux:button variant="ghost" icon="phone" href="tel:{{ $customer->phone }}" :aria-label="__('Appeler :name', ['name' => $customer->name])" class="size-11!" />
+                    @endif
+                </li>
             @endforeach
-        </flux:table.rows>
-    </flux:table>
+        </ul>
+
+        @if ($this->customers->hasPages())
+            <flux:pagination :paginator="$this->customers" />
+        @endif
+    @elseif ($search !== '')
+        <x-empty-state icon="magnifying-glass" :title="__('Aucun client trouvé')" :description="__('Essayez un autre nom, numéro de téléphone ou code postal.')">
+            <flux:button wire:click="$set('search', '')">{{ __('Effacer la recherche') }}</flux:button>
+        </x-empty-state>
+    @else
+        <x-empty-state icon="users" :title="__('Pas encore de client')" :description="__('Chaque nouvelle demande ajoute automatiquement le client ici, avec son historique.')">
+            <flux:button :href="route('app.integration')" wire:navigate icon="qr-code">{{ __('Partager mon formulaire') }}</flux:button>
+        </x-empty-state>
+    @endif
 </div>

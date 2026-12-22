@@ -8,7 +8,8 @@ return [
     |--------------------------------------------------------------------------
     |
     | "log" writes messages to the log and to message_logs without sending
-    | anything: use it for the demo. "twilio" sends real SMS.
+    | anything: use it for the demo. "twilio" sends real SMS. For free tests with
+    | real SMS: "android" (your own phone and plan) or "vonage" (trial credit).
     | sms_enabled is the global kill switch: false stops every SMS.
     |
     */
@@ -21,6 +22,22 @@ return [
     | Sender used when an artisan has no Rappelo number of their own yet.
     */
     'sms_from' => env('RAPPELO_SMS_FROM', 'Rappelo'),
+
+    /*
+    | Where `php artisan rappelo:test-delivery` sends its real test SMS and e-mail.
+    | With APP_ENV=local, every real SMS and e-mail also goes there instead of to
+    | the demo clients.
+    */
+    'test' => [
+        'phone' => env('RAPPELO_TEST_PHONE'),
+        'email' => env('RAPPELO_TEST_EMAIL'),
+    ],
+
+    /*
+    | Tests an artisan can run per hour from "Tester Rappelo": with Twilio, each
+    | one sends real SMS. Raise it on a development machine.
+    */
+    'tests_per_hour' => (int) env('RAPPELO_TESTS_PER_HOUR', 10),
 
     /*
     | Estimated cost of one SMS in euros, stored in message_logs.

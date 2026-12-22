@@ -112,3 +112,24 @@ test('the nightly sync only covers artisans known to the provider', function () 
     Queue::assertPushed(SyncCompanyBilling::class, 1);
     Queue::assertPushed(SyncCompanyBilling::class, fn (SyncCompanyBilling $job): bool => $job->company->is($known));
 });
+
+test('a payment reactivates an unpaid artisan, but not one suspended by an admin', function (?string $graceEndsAt, CompanyStatus $expected) {
+    $company = Company::factory()->suspended()->create(['grace_ends_at' => $graceEndsAt]);
+    $this->billing->state = SubscriptionState::Active;
+
+    SyncCompanyBilling::dispatchSync($company);
+
+    expect($company->refresh()->status)->toBe($expected);
+})->with([
+    'unpaid' => ['2026-01-01 00:00:00', CompanyStatus::Active],
+    'suspended by an admin' => [null, CompanyStatus::Suspended],
+]);
+
+test('an artisan who comes back and leaves again has their data erased again', function () {
+    $company = Company::factory()->create(['status' => CompanyStatus::Cancelled, 'cancelled_at' => now()->subYear(), 'data_purged_at' => now()->subYear()]);
+    $this->billing->state = SubscriptionState::Active;
+
+    SyncCompanyBilling::dispatchSync($company);
+
+    expect($company->refresh()->data_purged_at)->toBeNull();
+});

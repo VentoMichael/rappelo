@@ -2,9 +2,7 @@
 
 namespace App\Actions\Leads;
 
-use App\Enums\AppointmentStatus;
 use App\Enums\LeadStatus;
-use App\Models\Appointment;
 use App\Models\Lead;
 use App\Notifications\SlotsProposed;
 use Carbon\CarbonImmutable;
@@ -25,11 +23,7 @@ class ProposeSlots
         DB::transaction(function () use ($lead, $startTimes, $duration): void {
             $lead->slotProposals()->whereNull('chosen_at')->delete();
 
-            Appointment::query()
-                ->withoutGlobalScopes()
-                ->where('lead_id', $lead->id)
-                ->where('status', AppointmentStatus::Confirmed)
-                ->update(['status' => AppointmentStatus::Cancelled]);
+            $lead->cancelAppointment();
 
             foreach ($startTimes as $startsAt) {
                 $lead->slotProposals()->create([

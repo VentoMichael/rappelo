@@ -3,6 +3,7 @@
 namespace App\Notifications\Billing;
 
 use App\Models\User;
+use App\Notifications\Messages\RappeloMail;
 use App\Support\MagicLink;
 use Illuminate\Notifications\Messages\MailMessage;
 
@@ -15,7 +16,8 @@ class WelcomeArtisan extends BillingMail
     {
         $link = $notifiable instanceof User ? MagicLink::forUser($notifiable) : route('login');
 
-        return (new MailMessage)
+        return (new RappeloMail)
+            ->tone('success')
             ->subject(__('Bienvenue sur Rappelo'))
             ->greeting(__('Bonjour,'))
             ->line(__('Votre espace Rappelo est prêt. Vos demandes et appels manqués arriveront ici, et par SMS sur votre GSM.'))

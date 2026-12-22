@@ -3,6 +3,7 @@
 use App\Actions\Leads\CancelAppointment;
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
+use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Support\Collection;
 use Livewire\Attributes\Computed;
@@ -31,43 +32,104 @@ new #[Title('Agenda')] class extends Component {
     {
         $appointment = Appointment::query()->where('status', AppointmentStatus::Confirmed)->findOrFail($appointmentId);
 
+        $isReachable = $appointment->lead->customer->canBeReached();
         $cancelAppointment->handle($appointment);
 
-        Flux::toast(text: __('Rendez-vous annulé, le client a été prévenu.'));
+        $isReachable
+            ? Flux::toast(text: __('Rendez-vous annulé, le client a été prévenu.'))
+            : Flux::toast(variant: 'warning', text: __('Rendez-vous annulé, mais le client n\'a pas pu être prévenu : appelez-le.'));
+    }
+
+    /**
+     * "Aujourd'hui", "Demain" or the full weekday and date.
+     */
+    public function dayLabel(string $day): string
+    {
+        $date = CarbonImmutable::parse($day);
+
+        return match (true) {
+            $date->isToday() => __('Aujourd\'hui'),
+            $date->isTomorrow() => __('Demain'),
+            default => ucfirst($date->translatedFormat('l j F')),
+        };
+    }
+
+    public function directionsUrl(Appointment $appointment): string
+    {
+        $customer = $appointment->lead->customer;
+
+        return 'https://www.google.com/maps/search/?api=1&query='.urlencode(trim($customer->address.' '.$customer->postcode));
     }
 }; ?>
 
-<div class="mx-auto w-full max-w-3xl space-y-6">
-    <flux:heading size="xl" level="1">{{ __('Agenda') }}</flux:heading>
+<div class="mx-auto w-full max-w-4xl space-y-6">
+    @php($total = $this->days->sum(fn ($appointments) => $appointments->count()))
+    <x-page-header
+        :title="__('Agenda')"
+        :subtitle="$total > 0 ? trans_choice(':count rendez-vous à venir|:count rendez-vous à venir', $total, ['count' => $total]) : null"
+    >
+        <flux:button variant="primary" icon="plus" :href="route('app.agenda.create')" wire:navigate>{{ __('Nouveau rendez-vous') }}</flux:button>
+    </x-page-header>
 
     @forelse ($this->days as $day => $appointments)
-        <section wire:key="day-{{ $day }}" class="space-y-2">
-            <flux:heading size="sm" class="text-zinc-500">{{ ucfirst(\Carbon\CarbonImmutable::parse($day)->translatedFormat('l j F')) }}</flux:heading>
+        @php($date = \Carbon\CarbonImmutable::parse($day))
+        <section wire:key="day-{{ $day }}" aria-labelledby="day-{{ $day }}-title" class="space-y-3">
+            <h2 id="day-{{ $day }}-title" class="flex items-baseline gap-2 px-1">
+                <span @class(['text-base font-semibold', 'text-brand-700 dark:text-brand-300' => $date->isToday(), 'text-zinc-900 dark:text-white' => ! $date->isToday()])>{{ $this->dayLabel($day) }}</span>
+                @if ($date->isToday() || $date->isTomorrow())
+                    <span class="text-sm text-zinc-500 dark:text-zinc-400">{{ ucfirst($date->translatedFormat('l j F')) }}</span>
+                @endif
+                <span class="ms-auto text-xs font-medium text-zinc-500 tabular-nums dark:text-zinc-400">{{ trans_choice(':count rendez-vous|:count rendez-vous', $appointments->count(), ['count' => $appointments->count()]) }}</span>
+            </h2>
+
             @foreach ($appointments as $appointment)
-                <div wire:key="appointment-{{ $appointment->id }}" class="rounded-xl border border-zinc-200 bg-white p-4 dark:border-zinc-700 dark:bg-zinc-900">
-                    <div class="flex items-start justify-between gap-3">
-                        <a href="{{ route('app.leads.show', $appointment->lead) }}" wire:navigate>
-                            <p class="text-lg font-semibold">{{ $appointment->starts_at->format('G\hi') }} – {{ $appointment->ends_at->format('G\hi') }}</p>
-                            <p>{{ $appointment->lead->customer->name }} · {{ $appointment->lead->title() }}</p>
-                            <p class="text-sm text-zinc-500">{{ $appointment->lead->customer->address }} {{ $appointment->lead->customer->postcode }}</p>
-                        </a>
-                        @if ($appointment->customer_confirmed_at)
-                            <flux:badge color="green" size="sm">{{ __('Client confirmé') }}</flux:badge>
+                @php($customer = $appointment->lead->customer)
+                @php($isPast = $appointment->ends_at->isPast())
+                <article wire:key="appointment-{{ $appointment->id }}" @class([
+                    'rounded-2xl border border-zinc-200 shadow-xs dark:border-zinc-800',
+                    'bg-zinc-50 dark:bg-zinc-900/60' => $isPast,
+                    'bg-white dark:bg-zinc-900' => ! $isPast,
+                ])>
+                    <a href="{{ route('app.leads.show', $appointment->lead) }}" wire:navigate class="flex gap-4 rounded-t-2xl p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:p-5">
+                        <div class="w-16 shrink-0 border-e border-zinc-100 pe-3 dark:border-zinc-800">
+                            <p class="text-lg font-semibold tabular-nums text-zinc-900 dark:text-white">{{ $appointment->starts_at->format('G\hi') }}</p>
+                            <p class="text-sm tabular-nums text-zinc-500 dark:text-zinc-400">{{ $appointment->ends_at->format('G\hi') }}</p>
+                        </div>
+                        <div class="min-w-0 flex-1">
+                            <p class="truncate font-semibold text-zinc-900 dark:text-white">{{ $customer->name }}</p>
+                            <p class="truncate text-sm text-zinc-600 dark:text-zinc-300">{{ $appointment->lead->title() }}</p>
+                            @if ($customer->address || $customer->postcode)
+                                <p class="mt-1.5 flex items-start gap-1 text-sm text-zinc-500 dark:text-zinc-400">
+                                    <flux:icon.map-pin variant="micro" class="mt-0.5 shrink-0" />
+                                    <span>{{ $customer->address }} {{ $customer->postcode }}</span>
+                                </p>
+                            @endif
+                            @if ($isPast)
+                                <flux:badge size="sm" color="zinc" class="mt-2">{{ __('Passé') }}</flux:badge>
+                            @elseif ($appointment->customer_confirmed_at)
+                                <flux:badge size="sm" color="green" icon="check" class="mt-2">{{ __('Client confirmé') }}</flux:badge>
+                            @endif
+                        </div>
+                    </a>
+
+                    <div class="flex flex-wrap items-center gap-2 border-t border-zinc-100 px-4 py-3 sm:px-5 dark:border-zinc-800">
+                        @if ($customer->phone)
+                            <flux:button size="sm" icon="phone" href="tel:{{ $customer->phone }}" class="max-sm:flex-1">{{ __('Appeler') }}</flux:button>
                         @endif
-                    </div>
-                    <div class="mt-3 flex flex-wrap gap-2">
-                        @if ($appointment->lead->customer->phone)
-                            <flux:button size="sm" icon="phone" href="tel:{{ $appointment->lead->customer->phone }}">{{ __('Appeler') }}</flux:button>
+                        @if ($customer->address)
+                            <flux:button size="sm" icon="map" :href="$this->directionsUrl($appointment)" target="_blank" rel="noopener" class="max-sm:flex-1">{{ __('Itinéraire') }}</flux:button>
                         @endif
-                        <flux:button size="sm" icon="arrows-right-left" :href="route('app.leads.show', $appointment->lead)" wire:navigate>{{ __('Déplacer') }}</flux:button>
-                        <flux:button size="sm" icon="x-mark" variant="ghost" wire:click="cancel({{ $appointment->id }})" wire:confirm="{{ __('Annuler ce rendez-vous ? Le client sera prévenu.') }}">{{ __('Annuler') }}</flux:button>
+                        <div class="flex gap-1 max-sm:w-full max-sm:justify-between sm:ms-auto">
+                            <flux:button size="sm" variant="ghost" icon="arrows-right-left" :href="route('app.leads.show', $appointment->lead)" wire:navigate>{{ __('Déplacer') }}</flux:button>
+                            <flux:button size="sm" variant="ghost" icon="x-mark" wire:click="cancel({{ $appointment->id }})" wire:confirm="{{ __('Annuler ce rendez-vous ? Le client sera prévenu.') }}">{{ __('Annuler') }}</flux:button>
+                        </div>
                     </div>
-                </div>
+                </article>
             @endforeach
         </section>
     @empty
-        <div class="rounded-xl border border-dashed border-zinc-300 p-8 text-center text-zinc-500 dark:border-zinc-700">
-            {{ __('Aucun rendez-vous à venir.') }}
-        </div>
+        <x-empty-state icon="calendar-days" :title="__('Aucun rendez-vous à venir')" :description="__('Quand un client choisit un de vos créneaux, ou quand vous ajoutez un rendez-vous, il apparaît ici, jour par jour.')">
+            <flux:button :href="route('app.leads')" wire:navigate icon="inbox">{{ __('Voir mes demandes') }}</flux:button>
+        </x-empty-state>
     @endforelse
 </div>

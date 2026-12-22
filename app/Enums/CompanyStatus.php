@@ -21,6 +21,14 @@ enum CompanyStatus: string implements HasColor, HasLabel
         return in_array($this, [self::Trialing, self::Active, self::PastDue], true);
     }
 
+    /**
+     * @return list<self>
+     */
+    public static function operational(): array
+    {
+        return array_values(array_filter(self::cases(), fn (self $status): bool => $status->isOperational()));
+    }
+
     public function label(): string
     {
         return match ($this) {

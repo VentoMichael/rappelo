@@ -17,10 +17,11 @@ trait BelongsToCompany
     public static function bootBelongsToCompany(): void
     {
         static::addGlobalScope('company', function (Builder $query): void {
-            $companyId = Auth::user()?->company_id;
+            $user = Auth::user();
 
-            if ($companyId !== null) {
-                $query->where($query->qualifyColumn('company_id'), $companyId);
+            // Only Rappelo staff see every artisan. Anyone else without a company sees nothing.
+            if ($user !== null && ! ($user->is_admin && $user->company_id === null)) {
+                $query->where($query->qualifyColumn('company_id'), $user->company_id);
             }
         });
 

@@ -2,12 +2,13 @@
 
 namespace App\Filament\Resources\Companies;
 
+use App\Actions\Testing\SimulateMissedCall;
 use App\Enums\CompanyStatus;
-use App\Jobs\HandleMissedCall;
 use App\Jobs\SyncCompanyBilling;
 use App\Models\AuditLog;
 use App\Models\Company;
 use App\Notifications\LoginLink;
+use App\Rules\BelgianMobile;
 use App\Support\PhoneNumber;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
@@ -15,7 +16,6 @@ use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Str;
 
 /**
  * Admin actions on an artisan, shared by the list and the edit page.
@@ -49,7 +49,7 @@ class CompanyActions
             ->requiresConfirmation()
             ->modalDescription(__('Plus aucun SMS ni e-mail. Le message vocal et le formulaire donneront seulement le numéro de l\'artisan.'))
             ->action(function (Company $record): void {
-                $record->update(['status' => CompanyStatus::Suspended, 'suspended_at' => now()]);
+                $record->update(['status' => CompanyStatus::Suspended, 'suspended_at' => now(), 'grace_ends_at' => null]);
                 AuditLog::record('company.suspended', $record);
                 Notification::make()->title(__('Artisan suspendu'))->success()->send();
             });
@@ -69,6 +69,7 @@ class CompanyActions
                     'suspended_at' => null,
                     'grace_ends_at' => null,
                     'cancelled_at' => null,
+                    'data_purged_at' => null,
                 ]);
                 AuditLog::record('company.reactivated', $record);
                 Notification::make()->title(__('Artisan réactivé'))->success()->send();
@@ -80,6 +81,7 @@ class CompanyActions
         return Action::make('extendTrial')
             ->label(__('Prolonger l\'essai'))
             ->icon(Heroicon::OutlinedCalendarDays)
+            ->visible(fn (Company $record): bool => $record->status !== CompanyStatus::Active)
             ->schema([
                 TextInput::make('days')->label(__('Nombre de jours'))->numeric()->integer()->minValue(1)->maxValue(365)->default(30)->required(),
             ])
@@ -90,6 +92,8 @@ class CompanyActions
                     'trial_ends_at' => $from->addDays((int) $data['days']),
                     'grace_ends_at' => null,
                     'suspended_at' => null,
+                    'cancelled_at' => null,
+                    'data_purged_at' => null,
                 ]);
                 AuditLog::record('company.trial_extended', $record, ['days' => (int) $data['days']]);
                 Notification::make()->title(__('Essai prolongé jusqu\'au :date', ['date' => $record->trial_ends_at?->translatedFormat('j F Y')]))->success()->send();
@@ -156,15 +160,10 @@ class CompanyActions
             ->modalDescription(__('Comme si ce numéro avait appelé l\'artisan sans réponse : il reçoit le SMS avec le lien du formulaire. Idéal pour une démo ou pour tester l\'installation.'))
             ->schema([
                 TextInput::make('phone')->label(__('Numéro de l\'appelant (GSM)'))->tel()->required()
-                    ->rule(fn () => function (string $attribute, mixed $value, \Closure $fail): void {
-                        if (! PhoneNumber::isBelgianMobile((string) $value)) {
-                            $fail(__('Indiquez un GSM belge.'));
-                        }
-                    }),
+                    ->rule(new BelgianMobile),
             ])
-            ->action(function (Company $record, array $data): void {
-                HandleMissedCall::dispatch($record, PhoneNumber::normalize($data['phone']), 'TEST-'.Str::uuid());
-                AuditLog::record('company.missed_call_simulated', $record);
+            ->action(function (Company $record, array $data, SimulateMissedCall $simulateMissedCall): void {
+                $simulateMissedCall->handle($record, PhoneNumber::normalize($data['phone']));
                 Notification::make()->title(__('Appel simulé : le SMS part dans quelques secondes'))->success()->send();
             });
     }

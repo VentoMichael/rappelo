@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Invoices\Pages;
 
 use App\Filament\Resources\Invoices\InvoiceResource;
 use App\Models\Invoice;
+use App\Support\Csv;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
 use Filament\Resources\Pages\ListRecords;
@@ -42,45 +43,25 @@ class ListInvoices extends ListRecords
         /** @var Builder<Invoice> $query */
         $query = $this->getFilteredSortedTableQuery();
 
-        return response()->streamDownload(function () use ($query): void {
-            $output = fopen('php://output', 'w');
-
-            if ($output === false) {
-                return;
-            }
-
-            fwrite($output, "\xEF\xBB\xBF");
-            fputcsv($output, [
-                __('Numéro'),
-                __('Artisan'),
-                __('Émise le'),
-                __('Début'),
-                __('Fin'),
-                __('HTVA'),
-                __('TVA'),
-                __('TVAC'),
-                __('Devise'),
-                __('Statut'),
-                __('Payée le'),
-            ], ';');
-
-            $query->with('company')->lazy()->each(function (Invoice $invoice) use ($output): void {
-                fputcsv($output, [
-                    $invoice->number,
-                    $invoice->company->name,
-                    $invoice->issued_at?->format('d/m/Y'),
-                    $invoice->period_start?->format('d/m/Y'),
-                    $invoice->period_end?->format('d/m/Y'),
-                    number_format($invoice->amount_excl_vat / 100, 2, ',', ''),
-                    number_format($invoice->vat / 100, 2, ',', ''),
-                    number_format($invoice->amount_incl_vat / 100, 2, ',', ''),
-                    strtoupper($invoice->currency),
-                    $invoice->statusLabel(),
-                    $invoice->paid_at?->format('d/m/Y'),
-                ], ';');
-            });
-
-            fclose($output);
-        }, __('factures').'-'.now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+        return Csv::download(
+            __('factures'),
+            [
+                __('Numéro'), __('Artisan'), __('Émise le'), __('Début'), __('Fin'), __('HTVA'),
+                __('TVA'), __('TVAC'), __('Devise'), __('Statut'), __('Payée le'),
+            ],
+            $query->with('company')->lazy()->map(fn (Invoice $invoice): array => [
+                $invoice->number,
+                $invoice->company->name,
+                $invoice->issued_at?->format('d/m/Y'),
+                $invoice->period_start?->format('d/m/Y'),
+                $invoice->period_end?->format('d/m/Y'),
+                number_format($invoice->amount_excl_vat / 100, 2, ',', ''),
+                number_format($invoice->vat / 100, 2, ',', ''),
+                number_format($invoice->amount_incl_vat / 100, 2, ',', ''),
+                strtoupper($invoice->currency),
+                $invoice->statusLabel(),
+                $invoice->paid_at?->format('d/m/Y'),
+            ]),
+        );
     }
 }

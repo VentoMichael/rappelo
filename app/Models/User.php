@@ -19,6 +19,7 @@ use Illuminate\Support\Str;
 use Laravel\Fortify\Contracts\PasskeyUser;
 use Laravel\Fortify\PasskeyAuthenticatable;
 use Laravel\Fortify\TwoFactorAuthenticatable;
+use NotificationChannels\WebPush\HasPushSubscriptions;
 
 /**
  * @property int $id
@@ -43,7 +44,27 @@ use Laravel\Fortify\TwoFactorAuthenticatable;
 class User extends Authenticatable implements FilamentUser, HasLocalePreference, MustVerifyEmail, PasskeyUser
 {
     /** @use HasFactory<UserFactory> */
-    use HasFactory, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+    use HasFactory, HasPushSubscriptions, Notifiable, PasskeyAuthenticatable, TwoFactorAuthenticatable;
+
+    /**
+     * The database defaults, so a user that was just created reads the same as
+     * one loaded from the database.
+     *
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'company_id' => null,
+        'phone' => null,
+        'locale' => null,
+        'is_admin' => false,
+    ];
+
+    protected static function booted(): void
+    {
+        static::deleting(function (User $user): void {
+            $user->pushSubscriptions()->delete();
+        });
+    }
 
     public function preferredLocale(): string
     {

@@ -29,8 +29,16 @@ class PhoneNumber
             $digits = '+'.substr($digits, 2);
         } elseif (str_starts_with($digits, '0')) {
             $digits = '+32'.substr($digits, 1);
+        } elseif (preg_match('/^4[5-9]\d{7}$/', $digits) === 1) {
+            // A Belgian mobile typed without its first zero.
+            $digits = '+32'.$digits;
         } elseif (! str_starts_with($digits, '+') && strlen($digits) >= 8) {
             $digits = '+'.$digits;
+        }
+
+        // "+32 (0)470 12 34 56": the zero is not dialled after the country code.
+        if (str_starts_with($digits, '+320')) {
+            $digits = '+32'.substr($digits, 4);
         }
 
         return preg_match('/^\+\d{8,15}$/', $digits) === 1 ? $digits : null;

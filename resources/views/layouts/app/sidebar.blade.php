@@ -3,20 +3,24 @@
     <head>
         @include('partials.head')
     </head>
-    <body class="min-h-screen bg-white dark:bg-zinc-800">
-        <flux:sidebar sticky collapsible="mobile" class="border-e border-zinc-200 bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900">
+    @php
+        $company = auth()->user()->company;
+        $openLeads = $company?->openLeadsCount() ?? 0;
+    @endphp
+    <body class="min-h-screen bg-zinc-100 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100">
+        <flux:sidebar sticky collapsible="mobile" class="border-e border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-900">
             <flux:sidebar.header>
                 <x-app-logo :sidebar="true" href="{{ route('app.leads') }}" wire:navigate />
                 <flux:sidebar.collapse class="lg:hidden" />
             </flux:sidebar.header>
 
             <flux:sidebar.nav>
-                @if (auth()->user()->company)
-                    <flux:sidebar.group :heading="auth()->user()->company->name" class="grid">
-                        <flux:sidebar.item icon="inbox" :href="route('app.leads')" :current="request()->routeIs('app.leads*')" wire:navigate>
+                @if ($company)
+                    <flux:sidebar.group :heading="$company->name" class="grid">
+                        <flux:sidebar.item icon="inbox" :href="route('app.leads')" :current="request()->routeIs('app.leads*')" :badge="$openLeads > 0 ? $openLeads : null" badge:color="red" wire:navigate>
                             {{ __('Demandes') }}
                         </flux:sidebar.item>
-                        <flux:sidebar.item icon="calendar-days" :href="route('app.agenda')" :current="request()->routeIs('app.agenda')" wire:navigate>
+                        <flux:sidebar.item icon="calendar-days" :href="route('app.agenda')" :current="request()->routeIs('app.agenda*')" wire:navigate>
                             {{ __('Agenda') }}
                         </flux:sidebar.item>
                         <flux:sidebar.item icon="users" :href="route('app.customers')" :current="request()->routeIs('app.customers*')" wire:navigate>
@@ -27,6 +31,9 @@
                     <flux:sidebar.group :heading="__('Configuration')" class="grid">
                         <flux:sidebar.item icon="qr-code" :href="route('app.integration')" :current="request()->routeIs('app.integration')" wire:navigate>
                             {{ __('Intégration') }}
+                        </flux:sidebar.item>
+                        <flux:sidebar.item icon="beaker" :href="route('app.testing')" :current="request()->routeIs('app.testing')" wire:navigate>
+                            {{ __('Tester Rappelo') }}
                         </flux:sidebar.item>
                         <flux:sidebar.item icon="adjustments-horizontal" :href="route('app.settings')" :current="request()->routeIs('app.settings')" wire:navigate>
                             {{ __('Réglages') }}
@@ -43,9 +50,16 @@
             <x-desktop-user-menu class="hidden lg:block" :name="auth()->user()->name" />
         </flux:sidebar>
 
-        <!-- Mobile User Menu -->
-        <flux:header class="lg:hidden">
-            <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" />
+        <!-- Mobile header -->
+        <flux:header class="sticky top-0 z-30 border-b border-zinc-200 bg-white/95 backdrop-blur lg:hidden dark:border-zinc-800 dark:bg-zinc-900/95">
+            <flux:sidebar.toggle class="lg:hidden" icon="bars-2" inset="left" :aria-label="__('Ouvrir le menu')" />
+
+            <a href="{{ route('app.leads') }}" wire:navigate class="ms-2 flex min-w-0 items-center gap-2">
+                <span class="flex size-7 shrink-0 items-center justify-center rounded-md bg-brand-900 text-white">
+                    <x-app-logo-icon class="size-4 text-white" />
+                </span>
+                <span class="truncate text-sm font-semibold">{{ $company?->name ?? config('app.name') }}</span>
+            </a>
 
             <flux:spacer />
 
@@ -98,17 +112,11 @@
             </flux:dropdown>
         </flux:header>
 
-        @if (session()->has('impersonator_id'))
-            <div class="fixed inset-x-0 bottom-0 z-50 flex items-center justify-center gap-3 bg-amber-500 px-4 py-2 text-sm font-medium text-white">
-                <span>{{ __('Vous êtes connecté en tant que :name.', ['name' => auth()->user()->name]) }}</span>
-                <form method="POST" action="{{ route('impersonation.stop') }}">
-                    @csrf
-                    <button type="submit" class="rounded bg-white/20 px-3 py-1 hover:bg-white/30">{{ __('Revenir à l\'admin') }}</button>
-                </form>
-            </div>
-        @endif
-
         {{ $slot }}
+
+        @if ($company)
+            <x-app.bottom-nav :open-leads="$openLeads" />
+        @endif
 
         @persist('toast')
             <flux:toast.group>

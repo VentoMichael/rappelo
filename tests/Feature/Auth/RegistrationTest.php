@@ -1,6 +1,7 @@
 <?php
 
 use App\Enums\CompanyStatus;
+use App\Models\User;
 use Laravel\Fortify\Features;
 
 beforeEach(function () {
@@ -49,4 +50,22 @@ test('registration requires a valid phone number', function () {
     ])->assertSessionHasErrors('phone');
 
     $this->assertGuest();
+});
+
+test('accounts cannot be opened in bulk from one connection', function () {
+    foreach (range(1, 6) as $number) {
+        $response = $this->post(route('register.store'), [
+            'name' => 'John Doe',
+            'company_name' => 'Plomberie Doe',
+            'trade' => 'plombier',
+            'phone' => '0470 12 34 56',
+            'email' => "test{$number}@example.com",
+            'password' => 'password',
+            'password_confirmation' => 'password',
+        ]);
+        auth()->logout();
+    }
+
+    $response->assertSessionHasErrors('email');
+    expect(User::query()->count())->toBe(5);
 });

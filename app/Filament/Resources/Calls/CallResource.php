@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Calls;
 
+use App\Filament\Concerns\HasSentenceCaseLabels;
 use App\Filament\Resources\Calls\Pages\ListCalls;
 use App\Filament\Resources\Calls\Tables\CallsTable;
 use App\Models\Call;
@@ -13,6 +14,8 @@ use UnitEnum;
 
 class CallResource extends Resource
 {
+    use HasSentenceCaseLabels;
+
     protected static ?string $model = Call::class;
 
     protected static string|BackedEnum|null $navigationIcon = Heroicon::OutlinedPhone;

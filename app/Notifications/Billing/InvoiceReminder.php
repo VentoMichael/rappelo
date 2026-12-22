@@ -3,6 +3,7 @@
 namespace App\Notifications\Billing;
 
 use App\Models\Invoice;
+use App\Notifications\Messages\RappeloMail;
 use Illuminate\Notifications\Messages\MailMessage;
 
 /**
@@ -19,7 +20,8 @@ class InvoiceReminder extends BillingMail
     {
         $invoice = $this->invoice;
 
-        $mail = (new MailMessage)
+        $mail = (new RappeloMail)
+            ->tone('warning')
             ->subject(__('Rappel : facture Rappelo :number à régler', ['number' => $invoice->number ?? '']))
             ->greeting(__('Bonjour,'))
             ->line(__('Sauf erreur de notre part, la facture :number du :date (:amount) n\'est pas encore réglée.', [

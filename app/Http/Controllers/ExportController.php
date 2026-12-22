@@ -4,7 +4,8 @@ namespace App\Http\Controllers;
 
 use App\Models\Customer;
 use App\Models\Lead;
-use RuntimeException;
+use App\Support\Csv;
+use App\Support\PhoneNumber;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 /**
@@ -14,44 +15,26 @@ class ExportController extends Controller
 {
     public function customers(): StreamedResponse
     {
-        return $this->csv('clients', [__('Nom'), __('Téléphone'), __('E-mail'), __('Adresse'), __('Code postal'), __('Notes'), __('Premier contact')], function ($write): void {
-            Customer::query()->orderBy('name')->lazy()->each(fn (Customer $customer) => $write([
-                $customer->name, $customer->phone, $customer->email, $customer->address,
+        return Csv::download(
+            'rappelo-clients',
+            [__('Nom'), __('Téléphone'), __('E-mail'), __('Adresse'), __('Code postal'), __('Notes'), __('Premier contact')],
+            Customer::query()->orderBy('name')->lazy()->map(fn (Customer $customer): array => [
+                $customer->name, $customer->phone === null ? null : PhoneNumber::format($customer->phone), $customer->email, $customer->address,
                 $customer->postcode, $customer->notes, $customer->first_seen_at?->format('Y-m-d H:i'),
-            ]));
-        });
+            ]),
+        );
     }
 
     public function leads(): StreamedResponse
     {
-        return $this->csv('demandes', [__('Date'), __('Client'), __('Téléphone'), __('Intervention'), __('Urgent'), __('Description'), __('Provenance'), __('Statut')], function ($write): void {
-            Lead::query()->with(['customer', 'serviceType'])->latest()->lazy()->each(fn (Lead $lead) => $write([
-                $lead->created_at->format('Y-m-d H:i'), $lead->customer->name, $lead->customer->phone,
+        return Csv::download(
+            'rappelo-demandes',
+            [__('Date'), __('Client'), __('Contact'), __('Intervention'), __('Urgent'), __('Description'), __('Provenance'), __('Statut')],
+            Lead::query()->with(['customer', 'serviceType'])->latest()->lazy()->map(fn (Lead $lead): array => [
+                $lead->created_at->format('Y-m-d H:i'), $lead->customer->name, $lead->customer->contact(),
                 $lead->title(), $lead->is_urgent ? __('oui') : __('non'), $lead->description,
                 $lead->source->label(), $lead->status->label(),
-            ]));
-        });
-    }
-
-    /**
-     * @param  list<string>  $headers
-     * @param  callable(callable(array<int, mixed>): void): void  $rows
-     */
-    private function csv(string $name, array $headers, callable $rows): StreamedResponse
-    {
-        return response()->streamDownload(function () use ($headers, $rows): void {
-            $handle = fopen('php://output', 'w');
-
-            if ($handle === false) {
-                throw new RuntimeException('Cannot open the output stream.');
-            }
-
-            fwrite($handle, "\xEF\xBB\xBF");
-            fputcsv($handle, $headers, ';');
-            $rows(function (array $row) use ($handle): void {
-                fputcsv($handle, $row, ';');
-            });
-            fclose($handle);
-        }, "rappelo-{$name}-".now()->format('Y-m-d').'.csv', ['Content-Type' => 'text/csv; charset=UTF-8']);
+            ]),
+        );
     }
 }

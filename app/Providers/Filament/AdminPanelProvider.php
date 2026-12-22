@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Http\Middleware\SecurityHeaders;
 use App\Http\Middleware\SetLocale;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -21,18 +22,32 @@ use Illuminate\View\Middleware\ShareErrorsFromSession;
 
 class AdminPanelProvider extends PanelProvider
 {
+    /**
+     * Rappelo's brand blue, the same scale as resources/css/app.css.
+     *
+     * @var array<int, string>
+     */
+    private const BRAND = [
+        50 => '#eef4fa', 100 => '#d7e5f3', 200 => '#b6cfe9', 300 => '#86b0da', 400 => '#538cc6',
+        500 => '#3479b9', 600 => '#2a6fb0', 700 => '#22598e', 800 => '#1f4a74', 900 => '#1b3a5c', 950 => '#10233a',
+    ];
+
     public function panel(Panel $panel): Panel
     {
         return $panel
             ->default()
             ->id('admin')
             ->path('admin')
-            ->login()
             ->brandName('Rappelo · admin')
+            ->brandLogo(fn () => view('filament.admin.logo'))
+            ->brandLogoHeight('2rem')
             ->favicon(asset('favicon.svg'))
+            ->font('Instrument Sans')
             ->colors([
-                'primary' => Color::Blue,
+                'primary' => array_map(Color::convertToOklch(...), self::BRAND),
+                'gray' => Color::Zinc,
             ])
+            ->sidebarCollapsibleOnDesktop()
             ->navigationGroups([
                 'artisans' => NavigationGroup::make(fn (): string => __('Artisans')),
                 'monitoring' => NavigationGroup::make(fn (): string => __('Suivi')),
@@ -56,6 +71,7 @@ class AdminPanelProvider extends PanelProvider
                 AuthenticateSession::class,
                 SubstituteBindings::class,
                 SetLocale::class,
+                SecurityHeaders::class,
                 DispatchServingFilamentEvent::class,
             ])
             ->authMiddleware([

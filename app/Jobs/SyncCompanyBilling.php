@@ -11,7 +11,7 @@ use App\Notifications\Billing\SubscriptionEnded;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\SubscriptionState;
 use Carbon\CarbonImmutable;
-use Illuminate\Contracts\Queue\ShouldBeUnique;
+use Illuminate\Contracts\Queue\ShouldBeUniqueUntilProcessing;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Queue\Queueable;
 
@@ -19,8 +19,9 @@ use Illuminate\Foundation\Queue\Queueable;
  * Brings one artisan in line with the payment provider: their status
  * (active, past due, cancelled) and our copy of their invoices.
  * Run by webhooks in real time, every night for all artisans, and on demand from the admin.
+ * A webhook that arrives while the job runs queues another one: nothing is missed.
  */
-class SyncCompanyBilling implements ShouldBeUnique, ShouldQueue
+class SyncCompanyBilling implements ShouldBeUniqueUntilProcessing, ShouldQueue
 {
     use Queueable;
 
@@ -61,7 +62,11 @@ class SyncCompanyBilling implements ShouldBeUnique, ShouldQueue
 
     private function activate(Company $company): void
     {
-        if ($company->status === CompanyStatus::Active) {
+        // Suspended by an admin (an unpaid artisan has a grace period on record):
+        // a running subscription must not undo their decision.
+        $isSuspendedByAdmin = $company->status === CompanyStatus::Suspended && $company->grace_ends_at === null;
+
+        if ($company->status === CompanyStatus::Active || $isSuspendedByAdmin) {
             return;
         }
 
@@ -71,6 +76,7 @@ class SyncCompanyBilling implements ShouldBeUnique, ShouldQueue
             'grace_ends_at' => null,
             'suspended_at' => null,
             'cancelled_at' => null,
+            'data_purged_at' => null,
         ]);
 
         AuditLog::record('billing.activated', $company);

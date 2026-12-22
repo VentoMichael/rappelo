@@ -36,8 +36,8 @@ beforeEach(function () {
     $this->app->instance(SmsGateway::class, $this->gateway);
 });
 
-test('an SMS is sent from the artisan\'s number, logged with its cost and counted in the quota', function () {
-    $company = Company::factory()->create(['twilio_number' => '+3242000000', 'sms_used_this_month' => 3]);
+test('an SMS is sent from the artisan\'s number, logged with the cost of its two parts and counted in the quota', function () {
+    $company = Company::factory()->create(['name' => 'Plomberie Dupont', 'slug' => 'plomberie-dupont', 'twilio_number' => '+3242000000', 'sms_used_this_month' => 3]);
     $call = Call::factory()->for($company)->create();
 
     Notification::route('sms', '0478 11 22 33')->notifyNow(new MissedCallFollowUp($call));
@@ -51,7 +51,7 @@ test('an SMS is sent from the artisan\'s number, logged with its cost and counte
     expect($log->status)->toBe(MessageStatus::Sent)
         ->and($log->provider_id)->toBe('SM1')
         ->and($log->template)->toBe('customer_missed_call')
-        ->and((float) $log->cost)->toBe(config('rappelo.sms_cost'));
+        ->and((float) $log->cost)->toBe(2 * config('rappelo.sms_cost'));
 });
 
 test('an SMS to a non Belgian mobile is blocked and logged', function () {

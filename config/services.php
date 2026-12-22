@@ -33,6 +33,20 @@ return [
         'auth_token' => env('TWILIO_AUTH_TOKEN'),
     ],
 
+    /*
+    | "SMS Gateway for Android": an Android phone sends the SMS with its own SIM.
+    */
+    'sms_gate' => [
+        'url' => env('SMS_GATE_URL', 'https://api.sms-gate.app/3rdparty/v1/messages'),
+        'username' => env('SMS_GATE_USERNAME'),
+        'password' => env('SMS_GATE_PASSWORD'),
+    ],
+
+    'vonage' => [
+        'key' => env('VONAGE_KEY'),
+        'secret' => env('VONAGE_SECRET'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

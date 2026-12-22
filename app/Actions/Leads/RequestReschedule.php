@@ -2,27 +2,23 @@
 
 namespace App\Actions\Leads;
 
-use App\Enums\AppointmentStatus;
 use App\Enums\LeadStatus;
-use App\Models\Appointment;
 use App\Models\Lead;
 use App\Notifications\RescheduleRequested;
 
 /**
- * The client asks to move the appointment from the tracking page.
+ * From the tracking page, the client asks to move the appointment, or for other
+ * times when none of the proposed ones is left.
  */
 class RequestReschedule
 {
     public function handle(Lead $lead): void
     {
-        Appointment::query()
-            ->withoutGlobalScopes()
-            ->where('lead_id', $lead->id)
-            ->where('status', AppointmentStatus::Confirmed)
-            ->update(['status' => AppointmentStatus::Cancelled]);
+        $isOutOfSlots = $lead->status === LeadStatus::SlotsProposed;
 
+        $lead->cancelAppointment();
         $lead->update(['status' => LeadStatus::New]);
 
-        $lead->company->notify(new RescheduleRequested($lead));
+        $lead->company->notify(new RescheduleRequested($lead, $isOutOfSlots));
     }
 }

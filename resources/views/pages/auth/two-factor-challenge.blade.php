@@ -29,6 +29,11 @@
                 },
             }"
         >
+            <span class="mx-auto mb-6 flex size-14 items-center justify-center rounded-full bg-brand-50 text-brand-600 ring-8 ring-brand-50/50 dark:bg-brand-950 dark:text-brand-300 dark:ring-brand-950/50" aria-hidden="true">
+                <flux:icon.device-phone-mobile class="size-7" x-show="!showRecoveryInput" />
+                <flux:icon.key class="size-7" x-show="showRecoveryInput" />
+            </span>
+
             <div x-show="!showRecoveryInput">
                 <x-auth-header
                     :title="__('Authentication code')"
@@ -82,18 +87,18 @@
                     <flux:button
                         variant="primary"
                         type="submit"
-                        class="w-full"
+                        class="h-12 w-full text-base"
                     >
                         {{ __('Continue') }}
                     </flux:button>
                 </div>
 
-                <div class="mt-5 space-x-0.5 text-sm leading-5 text-center">
-                    <span class="opacity-50">{{ __('or you can') }}</span>
-                    <div class="inline font-medium underline cursor-pointer opacity-80">
-                        <span x-show="!showRecoveryInput" @click="toggleInput()">{{ __('login using a recovery code') }}</span>
-                        <span x-show="showRecoveryInput" @click="toggleInput()">{{ __('login using an authentication code') }}</span>
-                    </div>
+                <div class="mt-6 border-t border-zinc-100 pt-5 text-center text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
+                    <span>{{ __('or you can') }}</span>
+                    <button type="button" @click="toggleInput()" class="cursor-pointer rounded font-medium text-brand-700 underline underline-offset-2 hover:text-brand-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:text-brand-300 dark:hover:text-white">
+                        <span x-show="!showRecoveryInput">{{ __('login using a recovery code') }}</span>
+                        <span x-show="showRecoveryInput">{{ __('login using an authentication code') }}</span>
+                    </button>
                 </div>
             </form>
         </div>

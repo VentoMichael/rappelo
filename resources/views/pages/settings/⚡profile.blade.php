@@ -1,6 +1,8 @@
 <?php
 
+use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
+use Illuminate\Support\Arr;
 use App\Support\Locales;
 use Illuminate\Validation\Rule;
 use Illuminate\Contracts\Auth\MustVerifyEmail;
@@ -13,11 +15,12 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 
 new #[Title('Profile settings')] class extends Component {
-    use ProfileValidationRules;
+    use PasswordValidationRules, ProfileValidationRules;
 
     public string $name = '';
     public string $email = '';
     public string $locale = '';
+    public string $currentPassword = '';
 
     /**
      * Mount the component.
@@ -40,12 +43,17 @@ new #[Title('Profile settings')] class extends Component {
             $this->email = Str::lower($this->email);
         }
 
+        // The address receives login and password links: a borrowed session must not be enough to change it.
+        $changesEmail = $this->email !== $user->email;
+
         $validated = $this->validate([
             ...$this->profileRules($user->id),
             'locale' => ['required', Rule::in(Locales::codes())],
-        ]);
+            'currentPassword' => $changesEmail ? $this->currentPasswordRules() : ['nullable'],
+        ], attributes: ['currentPassword' => mb_strtolower(__('Mot de passe actuel'))]);
 
-        $user->fill($validated);
+        $this->reset('currentPassword');
+        $user->fill(Arr::except($validated, 'currentPassword'));
         $languageChanged = $user->isDirty('locale');
 
         if ($user->isDirty('email')) {
@@ -96,20 +104,16 @@ new #[Title('Profile settings')] class extends Component {
 }; ?>
 
 <section class="w-full">
-    @include('partials.settings-heading')
-
-    <flux:heading level="2" class="sr-only">{{ __('Profile settings') }}</flux:heading>
-
     <x-pages::settings.layout :heading="__('Profile')" :subheading="__('Update your name and email address')">
-        <form wire:submit="updateProfileInformation" class="my-6 w-full space-y-6">
-            <flux:input wire:model="name" :label="__('Name')" type="text" required autofocus autocomplete="name" />
+        <form wire:submit="updateProfileInformation" class="w-full space-y-6">
+            <flux:input wire:model="name" :label="__('Name')" type="text" required autocomplete="name" />
 
             <div>
                 <flux:input wire:model="email" :label="__('Email')" type="email" required autocomplete="email" />
 
                 @if ($this->hasUnverifiedEmail)
-                    <div>
-                        <flux:text class="mt-4">
+                    <div class="mt-3 rounded-lg bg-amber-50 p-3 dark:bg-amber-500/10">
+                        <flux:text>
                             {{ __('Your email address is unverified.') }}
 
                             <flux:link class="text-sm cursor-pointer" wire:click.prevent="resendVerificationNotification">
@@ -126,20 +130,19 @@ new #[Title('Profile settings')] class extends Component {
                 @endif
             </div>
 
+            <div x-data x-show="$wire.email.toLowerCase() !== {{ Js::from(Auth::user()->email) }}" x-cloak>
+                <flux:input wire:model="currentPassword" :label="__('Mot de passe actuel')" :description="__('Demandé pour changer d\'adresse e-mail. Vous n\'en avez pas ? Déconnectez-vous, puis choisissez « Mot de passe oublié ».')" type="password" autocomplete="current-password" viewable />
+            </div>
+
             <flux:select wire:model="locale" :label="__('Langue de l\'interface')">
                 @foreach (Locales::SUPPORTED as $code => $language)
                     <flux:select.option :value="$code">{{ $language }}</flux:select.option>
                 @endforeach
             </flux:select>
 
-            <div class="flex items-center gap-4">
-                <div class="flex items-center justify-end">
-                    <flux:button variant="primary" type="submit" class="w-full" data-test="update-profile-button">
-                        {{ __('Save') }}
-                    </flux:button>
-                </div>
-
-            </div>
+            <flux:button variant="primary" type="submit" class="w-full sm:w-auto" data-test="update-profile-button">
+                {{ __('Save') }}
+            </flux:button>
         </form>
 
         @if ($this->showDeleteUser)

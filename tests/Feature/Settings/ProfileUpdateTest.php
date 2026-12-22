@@ -17,6 +17,7 @@ test('profile information can be updated', function () {
     $response = Livewire::test('pages::settings.profile')
         ->set('name', 'Test User')
         ->set('email', 'test@example.com')
+        ->set('currentPassword', 'password')
         ->call('updateProfileInformation');
 
     $response->assertHasNoErrors();
@@ -36,6 +37,7 @@ test('email is stored in lowercase so the user can still log in', function () {
     Livewire::test('pages::settings.profile')
         ->set('name', 'Test User')
         ->set('email', 'Test@Example.com')
+        ->set('currentPassword', 'password')
         ->call('updateProfileInformation')
         ->assertHasNoErrors();
 
@@ -51,6 +53,18 @@ test('email is stored in lowercase so the user can still log in', function () {
     $this->assertAuthenticatedAs($user);
 });
 
+test('the e-mail address only changes with the current password', function () {
+    $user = User::factory()->create(['email' => 'dupont@example.com']);
+    $this->actingAs($user);
+
+    Livewire::test('pages::settings.profile')
+        ->set('email', 'intrus@example.com')
+        ->call('updateProfileInformation')
+        ->assertHasErrors(['currentPassword']);
+
+    expect($user->refresh()->email)->toBe('dupont@example.com');
+});
+
 test('email must be unique regardless of case', function () {
     User::factory()->create(['email' => 'taken@example.com']);
 
@@ -59,6 +73,7 @@ test('email must be unique regardless of case', function () {
     Livewire::test('pages::settings.profile')
         ->set('name', 'Test User')
         ->set('email', 'Taken@Example.com')
+        ->set('currentPassword', 'password')
         ->call('updateProfileInformation')
         ->assertHasErrors(['email']);
 });

@@ -195,7 +195,7 @@ test('the link from a missed call prefills the phone and links the call to the r
     $call = Call::factory()->for($this->company)->create(['from_number' => '+32478112233']);
 
     $this->get(route('public.form', ['company' => $this->company, 'appel' => $call->public_token]))
-        ->assertSee('value="+32478112233"', false);
+        ->assertSee('value="0478 11 22 33"', false);
 
     $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType, ['appel' => $call->public_token]))->assertRedirect();
 
@@ -225,4 +225,40 @@ test('the embed form answers with a thank-you page instead of redirecting', func
         ->assertOk()
         ->assertSee('Demande bien envoyée')
         ->assertSee(Lead::query()->sole()->trackingUrl());
+});
+
+test('knowing a client\'s e-mail or phone is not enough to redirect their messages', function () {
+    Notification::fake();
+    $client = Customer::factory()->for($this->company)->create(['phone' => '+32478112233', 'email' => 'marie@example.com']);
+
+    $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType, ['phone' => '0499 99 99 99', 'email' => 'marie@example.com']));
+    $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType, ['phone' => '0478 11 22 33', 'email' => 'intrus@example.com']));
+
+    expect($client->refresh())
+        ->phone->toBe('+32478112233')
+        ->email->toBe('marie@example.com');
+});
+
+test('the form cannot be used to flood one person with messages', function () {
+    Notification::fake();
+    foreach (range(1, 5) as $attempt) {
+        $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType, ['description' => "Demande {$attempt}"]))->assertRedirect();
+    }
+
+    $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType, ['phone' => '+32 478 11 22 33']))
+        ->assertTooManyRequests()
+        ->assertSee('Plusieurs demandes viennent déjà d\'être envoyées');
+
+    expect(Lead::query()->count())->toBe(5);
+});
+
+test('the same request sent twice reaches the artisan once', function () {
+    Notification::fake();
+
+    $first = $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType));
+    $second = $this->post(route('public.form.store', $this->company), leadPayload($this->serviceType));
+
+    expect(Lead::query()->count())->toBe(1)
+        ->and($second->headers->get('Location'))->toBe($first->headers->get('Location'));
+    Notification::assertSentToTimes($this->company, ArtisanNewLead::class, 1);
 });

@@ -9,6 +9,11 @@ namespace App\Support;
 class TradeTemplates
 {
     /**
+     * Artisans whose trade is not in the list: they have nothing in common.
+     */
+    public const OTHER = 'autre';
+
+    /**
      * @var array<string, array{label: string, service_types: list<array{label: string, duration_minutes: int, is_urgent_allowed: bool, triage_questions: list<string>|null}>}>
      */
     public const TRADES = [
@@ -47,7 +52,7 @@ class TradeTemplates
                 ['label' => 'Devis rénovation de toiture', 'duration_minutes' => 60, 'is_urgent_allowed' => false, 'triage_questions' => null],
             ],
         ],
-        'autre' => [
+        self::OTHER => [
             'label' => 'Autre métier',
             'service_types' => [],
         ],

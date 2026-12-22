@@ -2,6 +2,7 @@
 
 namespace App\Notifications\Billing;
 
+use App\Notifications\Messages\RappeloMail;
 use Illuminate\Notifications\Messages\MailMessage;
 
 class SubscriptionEnded extends BillingMail
@@ -10,7 +11,8 @@ class SubscriptionEnded extends BillingMail
     {
         $days = config('rappelo.cancelled_retention_days');
 
-        return (new MailMessage)
+        return (new RappeloMail)
+            ->tone('warning')
             ->subject(__('Rappelo : votre abonnement est terminé'))
             ->greeting(__('Bonjour,'))
             ->line(__('Votre abonnement Rappelo est terminé. Votre message vocal et votre formulaire donnent désormais seulement votre numéro.'))

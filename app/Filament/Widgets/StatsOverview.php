@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Enums\CompanyStatus;
+use App\Enums\MessageStatus;
 use App\Models\Call;
 use App\Models\Company;
 use App\Models\Lead;
@@ -51,7 +52,7 @@ class StatsOverview extends StatsOverviewWidget
                 ->description(__('Appels manqués et demandes reçues')),
             Stat::make(__('Coût SMS du mois'), Number::currency($telecomCost, 'EUR', app()->getLocale().'_BE'))
                 ->description(__(':count SMS envoyés', [
-                    'count' => MessageLog::query()->where('channel', 'sms')->where('created_at', '>=', now()->startOfMonth())->count(),
+                    'count' => MessageLog::query()->where('channel', 'sms')->where('status', MessageStatus::Sent)->where('created_at', '>=', now()->startOfMonth())->count(),
                 ])),
         ];
     }

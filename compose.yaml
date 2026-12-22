@@ -1,0 +1,64 @@
+# Development: `docker compose up`, then http://localhost:8010
+# Nothing to install except Docker. The code, the database and .env stay in this folder.
+
+x-dev: &dev
+  build:
+    context: .
+    target: dev
+  image: rappelo-dev
+  user: "${DOCKER_USER:-1000:1000}"
+  volumes:
+    - .:/app
+  init: true
+  # The image checks a web server: only "app" has one.
+  healthcheck:
+    disable: true
+
+x-app: &app
+  <<: *dev
+  restart: unless-stopped
+  depends_on:
+    setup:
+      condition: service_completed_successfully
+
+services:
+  setup:
+    <<: *dev
+    command: docker/setup.sh
+
+  app:
+    <<: *app
+    environment:
+      SERVER_NAME: ":8000"
+    healthcheck:
+      disable: false
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://localhost:8000/up"]
+      interval: 10s
+      start_period: 5s
+    ports:
+      - "127.0.0.1:${APP_PORT:-8010}:8000"
+
+  queue:
+    <<: *app
+    command: php artisan queue:listen --tries=1 --timeout=0
+
+  scheduler:
+    <<: *app
+    command: php artisan schedule:work
+
+  # Reloads the pages while you change the design: `docker compose --profile vite up`
+  vite:
+    <<: *app
+    profiles: [vite]
+    command: npm run dev
+    environment:
+      VITE_HOST: localhost
+    ports:
+      - "127.0.0.1:5173:5173"
+
+  # Shows the e-mails without sending them: `docker compose --profile mail up`, then http://localhost:8025
+  mailpit:
+    image: axllent/mailpit
+    profiles: [mail]
+    ports:
+      - "127.0.0.1:8025:8025"

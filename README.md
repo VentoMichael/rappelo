@@ -22,9 +22,33 @@ Pour les artisans belges : plombiers, électriciens, serruriers, couvreurs… En
 | Notifications | Web push (`laravel-notification-channels/webpush`), sans service payant |
 | Anti-robot | Cloudflare Turnstile |
 | Facture électronique | Peppol (UBL BIS 3.0) via Billit |
+| Installation | Docker (FrankenPHP), ou PHP et Node sur la machine |
 | Qualité | Pest 4 · Larastan · Pint |
 
-## Démarrer
+## Démarrer avec Docker
+
+Rien d'autre à installer : ni PHP, ni Composer, ni Node.
+
+```bash
+docker compose up
+```
+
+Puis http://localhost:8010. La première fois, tout s'installe seul : dépendances, `.env`, base et données de démo. Le code, la base et le `.env` restent dans ce dossier ; un `.env` ou une base déjà présents sont gardés.
+
+| Pour | Commande |
+|---|---|
+| Lancer une commande | `docker compose exec app php artisan …` |
+| Modifier le design en direct | `docker compose --profile vite up` |
+| Voir les e-mails sans les envoyer (http://localhost:8025) | `docker compose --profile mail up`, avec `MAIL_MAILER=smtp`, `MAIL_HOST=mailpit`, `MAIL_PORT=1025` |
+| Tester sur son téléphone | `docker compose down`, puis `docker compose run --rm app php artisan rappelo:live` |
+| Lancer les tests | `docker compose exec app php artisan test --compact` |
+| Tout arrêter | `docker compose down` |
+
+Port 8010 déjà pris ? Arrête `composer run dev`, ou choisis-en un autre avec `APP_PORT=8020 docker compose up` (et le même port dans `APP_URL`).
+
+**En production** : place les réglages dans `.env.production` (`APP_KEY`, `APP_URL`, `SERVER_NAME=ton-domaine.be`, Stripe, e-mail…), puis `docker compose -f compose.prod.yaml up -d --build`. Le certificat https est automatique. La base et les photos sont dans le volume `storage` : c'est lui qu'il faut sauvegarder.
+
+## Démarrer sans Docker
 
 ```bash
 composer setup                     # dépendances, .env, clé, migrations, build
@@ -44,7 +68,7 @@ L'app tourne sur l'`APP_URL` du `.env` (en local : http://localhost:8010).
 | Admin | `admin@example.com` / `password` | connexion sur `/login`, puis `/admin` : artisans, factures, appels, SMS, journaux |
 | Client | pas de compte | `/d/plomberie-dupont` : formulaire public de Plomberie Dupont |
 
-Le seeder crée aussi trois autres artisans pour remplir l'admin : un en essai, un en retard de paiement et un néerlandophone.
+Le seeder crée aussi cinq autres artisans pour remplir l'admin, dont deux plombiers proposés au client quand Plomberie Dupont refuse une demande.
 
 **Vérifier les vrais envois :** `php artisan rappelo:test-delivery` envoie un SMS et un e-mail de test à `RAPPELO_TEST_PHONE` / `RAPPELO_TEST_EMAIL`, renseignés dans le `.env` uniquement. Options : `--sms-only`, `--mail-only`, et `--push=dupont@example.com` pour les appareils d'un compte.
 
@@ -147,6 +171,7 @@ Sans aucune clé, l'app fonctionne : SMS, e-mails et Peppol sont écrits dans le
 ## Fonctionnalités clés
 
 - **Rendez-vous** : le client choisit parmi les créneaux proposés, ou l'artisan fixe lui-même le moment convenu par téléphone (depuis une demande, l'agenda, un appel manqué ou une fiche client).
+- **Refus** : le client voit jusqu'à trois artisans du même métier, dans son secteur, et leur envoie sa demande déjà remplie. Rien ne part sans son accord. Le métier se choisit à l'inscription, dans les Réglages ou dans l'admin.
 - **Urgences** : l'artisan choisit les types d'intervention qui peuvent être urgents (Réglages, ou admin → fiche artisan → Types d'intervention). Le client urgent voit toujours les numéros de secours (112, gaz).
 - **Factures** : synchronisées depuis Stripe et visibles dans l'admin. Rappel par facture ou pour plusieurs factures sélectionnées.
 - **Peppol** : chaque facture émise part en UBL vers le réseau Peppol si l'artisan a un numéro de TVA belge.

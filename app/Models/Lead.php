@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\AppointmentStatus;
 use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
 use App\Models\Concerns\BelongsToCompany;
@@ -29,7 +30,7 @@ use Illuminate\Support\Str;
  * @property string $public_token
  * @property string|null $internal_note
  * @property string|null $decline_message
- * @property Carbon $consent_at
+ * @property Carbon|null $consent_at
  * @property Carbon|null $opened_at
  * @property Carbon|null $callback_promised_at
  * @property Carbon $created_at
@@ -112,11 +113,73 @@ class Lead extends Model
     }
 
     /**
+     * The same time may be proposed to several clients: the first to choose gets it.
+     */
+    public function isSlotTaken(SlotProposal $slot): bool
+    {
+        return $this->company->isBooked($slot->starts_at, $slot->ends_at, except: $this);
+    }
+
+    /**
+     * Whether the client can still choose one of the proposed times.
+     */
+    public function hasFreeSlot(): bool
+    {
+        return $this->slotProposals->contains(
+            fn (SlotProposal $slot): bool => $slot->chosen_at === null && $slot->starts_at->isFuture() && ! $this->isSlotTaken($slot),
+        );
+    }
+
+    /**
+     * Whether the client picked the appointment among the proposed times. If
+     * not, the artisan set it after an agreement by phone.
+     */
+    public function hasChosenAppointment(): bool
+    {
+        return $this->appointment !== null && $this->slotProposals->contains(
+            fn (SlotProposal $slot): bool => $slot->chosen_at !== null && $slot->starts_at->equalTo($this->appointment->starts_at),
+        );
+    }
+
+    /**
      * @return HasOne<Appointment, $this>
      */
     public function appointment(): HasOne
     {
         return $this->hasOne(Appointment::class)->latestOfMany();
+    }
+
+    /**
+     * The time is free again for other clients, and no reminder leaves.
+     */
+    public function cancelAppointment(): void
+    {
+        Appointment::query()
+            ->withoutGlobalScopes()
+            ->where('lead_id', $this->id)
+            ->where('status', AppointmentStatus::Confirmed)
+            ->update(['status' => AppointmentStatus::Cancelled]);
+    }
+
+    /**
+     * Whether the client can ask for other times: before the appointment, or
+     * when none of the proposed times is left.
+     */
+    public function canBeRescheduled(): bool
+    {
+        return match ($this->status) {
+            LeadStatus::Confirmed => $this->appointment?->starts_at->isFuture() === true,
+            LeadStatus::SlotsProposed => ! $this->hasFreeSlot(),
+            default => false,
+        };
+    }
+
+    /**
+     * Sent from the test page, or from the form opened after a simulated call.
+     */
+    public function isTest(): bool
+    {
+        return $this->source === LeadSource::Test || $this->call?->isTest() === true;
     }
 
     public function trackingUrl(): string

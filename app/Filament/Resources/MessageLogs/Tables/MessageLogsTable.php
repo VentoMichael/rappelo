@@ -29,13 +29,13 @@ class MessageLogsTable
                     MessageStatus::Sent => 'success',
                     MessageStatus::Failed => 'danger',
                     MessageStatus::Blocked => 'warning',
-                }),
+                })->description(fn (MessageLog $record): ?string => $record->error)->wrap(),
                 TextColumn::make('cost')->label(__('Coût'))->money('EUR')->placeholder('—')
                     ->summarize(Sum::make()->label(__('Total'))->money('EUR')),
             ])
             ->filters([
                 SelectFilter::make('company')->label(__('Artisan'))->relationship('company', 'name')->searchable(),
-                SelectFilter::make('channel')->label(__('Canal'))->options(fn (): array => ['sms' => 'SMS', 'mail' => __('E-mail')]),
+                SelectFilter::make('channel')->label(__('Canal'))->options(fn (): array => ['sms' => 'SMS', 'mail' => __('E-mail'), 'push' => __('Notification push')]),
                 SelectFilter::make('status')->label(__('Statut'))->options(MessageStatus::class),
                 Filter::make('period')
                     ->form([

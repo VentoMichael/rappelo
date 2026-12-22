@@ -32,9 +32,6 @@ class Customer extends Model implements HasLocalePreference
     use BelongsToCompany, HasFactory, Notifiable;
 
     /**
-     * @return array<string, string>
-     */
-    /**
      * The language the client used on the form, else the artisan's.
      */
     public function preferredLocale(): string
@@ -42,6 +39,9 @@ class Customer extends Model implements HasLocalePreference
         return $this->locale ?? $this->company->preferredLocale();
     }
 
+    /**
+     * @return array<string, string>
+     */
     protected function casts(): array
     {
         return [
@@ -63,14 +63,33 @@ class Customer extends Model implements HasLocalePreference
     }
 
     /**
-     * Customers are reached by SMS when they gave a Belgian mobile, otherwise by e-mail.
+     * Whether a message sent now would reach this client. If not, the artisan has to call.
+     */
+    public function canBeReached(): bool
+    {
+        return filled($this->email) || (PhoneNumber::isBelgianMobile($this->phone) && $this->company->canSendSmsNow());
+    }
+
+    /**
+     * Phone number, or e-mail address for a client who gave no number.
+     */
+    public function contact(): string
+    {
+        return $this->phone === null ? (string) $this->email : PhoneNumber::format($this->phone);
+    }
+
+    /**
+     * Customers are reached by SMS when they gave a Belgian mobile, otherwise by
+     * e-mail. The e-mail also takes over once the artisan's SMS are used up.
      *
      * @return list<string>
      */
     public function preferredChannels(): array
     {
+        $hasMobile = PhoneNumber::isBelgianMobile($this->phone);
+
         return match (true) {
-            PhoneNumber::isBelgianMobile($this->phone) => ['sms'],
+            $hasMobile && (blank($this->email) || $this->company->canSendSmsNow()) => ['sms'],
             filled($this->email) => ['mail'],
             default => [],
         };

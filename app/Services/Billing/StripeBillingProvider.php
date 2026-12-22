@@ -102,7 +102,40 @@ class StripeBillingProvider implements BillingProvider
 
     public function cancel(Company $company): void
     {
-        $company->subscription(self::SUBSCRIPTION)?->cancel();
+        try {
+            $company->subscription(self::SUBSCRIPTION)?->cancel();
+        } catch (ApiErrorException $exception) {
+            throw new BillingFailed($exception->getMessage(), previous: $exception);
+        }
+    }
+
+    /**
+     * Asks Stripe rather than our copy, which may miss a subscription taken a moment ago.
+     */
+    public function cancelNow(Company $company): void
+    {
+        if (! $company->hasStripeId()) {
+            return;
+        }
+
+        try {
+            $subscriptions = Cashier::stripe()->subscriptions->all(['customer' => $company->stripe_id, 'limit' => 100])->data;
+
+            foreach ($subscriptions as $subscription) {
+                if (in_array($subscription->status, [StripeSubscription::STATUS_CANCELED, StripeSubscription::STATUS_INCOMPLETE_EXPIRED], true)) {
+                    continue;
+                }
+
+                Cashier::stripe()->subscriptions->cancel($subscription->id);
+                Subscription::query()->where('stripe_id', $subscription->id)->first()?->markAsCanceled();
+            }
+        } catch (ApiErrorException $exception) {
+            if ($exception->getStripeCode() !== 'resource_missing') {
+                throw new BillingFailed($exception->getMessage(), previous: $exception);
+            }
+        }
+
+        $company->unsetRelation('subscriptions');
     }
 
     public function resume(Company $company): void
@@ -141,8 +174,9 @@ class StripeBillingProvider implements BillingProvider
 
         return match (true) {
             $subscription->ended() => $status(SubscriptionState::Ended, $endsAt),
-            $subscription->onGracePeriod() => $status(SubscriptionState::Cancelling, $endsAt),
+            // Before "cancelling": cancelling an unpaid period does not make it paid.
             $subscription->pastDue(), $subscription->stripe_status === 'unpaid' => $status(SubscriptionState::PastDue),
+            $subscription->onGracePeriod() => $status(SubscriptionState::Cancelling, $endsAt),
             $subscription->active() => $status(SubscriptionState::Active),
             default => $status(SubscriptionState::None),
         };

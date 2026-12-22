@@ -1,11 +1,15 @@
 <x-layouts::auth :title="__('Reset password')">
     <div class="flex flex-col gap-6">
+        <span class="mx-auto flex size-14 items-center justify-center rounded-full bg-brand-50 text-brand-600 ring-8 ring-brand-50/50 dark:bg-brand-950 dark:text-brand-300 dark:ring-brand-950/50" aria-hidden="true">
+            <flux:icon.lock-closed class="size-7" />
+        </span>
+
         <x-auth-header :title="__('Reset password')" :description="__('Please enter your new password below')" />
 
         <!-- Session Status -->
         <x-auth-session-status class="text-center" :status="session('status')" />
 
-        <form method="POST" action="{{ route('password.update') }}" class="flex flex-col gap-6">
+        <form method="POST" action="{{ route('password.update') }}" class="flex flex-col gap-5">
             @csrf
             <!-- Token -->
             <input type="hidden" name="token" value="{{ request()->route('token') }}">
@@ -44,11 +48,9 @@
                 viewable
             />
 
-            <div class="flex items-center justify-end">
-                <flux:button type="submit" variant="primary" class="w-full" data-test="reset-password-button">
-                    {{ __('Reset password') }}
-                </flux:button>
-            </div>
+            <flux:button type="submit" variant="primary" class="h-12 w-full text-base" data-test="reset-password-button">
+                {{ __('Reset password') }}
+            </flux:button>
         </form>
     </div>
 </x-layouts::auth>

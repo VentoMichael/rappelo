@@ -15,6 +15,7 @@ use App\Models\Customer;
 use App\Models\Invoice;
 use App\Models\Lead;
 use App\Models\User;
+use App\Support\TradeTemplates;
 use Illuminate\Database\Seeder;
 
 /**
@@ -29,6 +30,7 @@ class DatabaseSeeder extends Seeder
         $company = Company::factory()->create([
             'name' => 'Plomberie Dupont',
             'slug' => 'plomberie-dupont',
+            'trade' => 'plombier',
             'phone' => '+32470123456',
             'email' => 'dupont@example.com',
             'vat_number' => 'BE0123456749',
@@ -149,20 +151,24 @@ class DatabaseSeeder extends Seeder
     }
 
     /**
-     * A paying artisan, one whose payment failed and one in trial, with a month of activity.
+     * A paying artisan, one whose payment failed and three in trial, with a month of activity.
+     * The two plumbers are the ones suggested when Plomberie Dupont declines a request.
      */
     private function seedOtherArtisans(): void
     {
         $artisans = [
-            ['Électricité Martin', 'electricite-martin', CompanyStatus::Active, ['paid', 'paid', 'paid'], 'fr', 'BE0456789034'],
-            ['Slotenmakerij Peeters', 'slotenmakerij-peeters', CompanyStatus::PastDue, ['paid', 'open'], 'nl', 'BE0567890161'],
-            ['Toitures Renard', 'toitures-renard', CompanyStatus::Trialing, [], 'fr', null],
+            ['Électricité Martin', 'electricite-martin', CompanyStatus::Active, ['paid', 'paid', 'paid'], 'fr', 'BE0456789034', 'electricien'],
+            ['Slotenmakerij Peeters', 'slotenmakerij-peeters', CompanyStatus::PastDue, ['paid', 'open'], 'nl', 'BE0567890161', 'serrurier'],
+            ['Toitures Renard', 'toitures-renard', CompanyStatus::Trialing, [], 'fr', null, 'couvreur'],
+            ['Sanitaire Lemaire', 'sanitaire-lemaire', CompanyStatus::Trialing, [], 'fr', null, 'plombier'],
+            ['Chauffage Collard', 'chauffage-collard', CompanyStatus::Trialing, [], 'fr', null, 'plombier'],
         ];
 
-        foreach ($artisans as [$name, $slug, $status, $invoiceStatuses, $locale, $vatNumber]) {
+        foreach ($artisans as [$name, $slug, $status, $invoiceStatuses, $locale, $vatNumber, $trade]) {
             $company = Company::factory()->create([
                 'name' => $name,
                 'slug' => $slug,
+                'trade' => $trade,
                 'status' => $status,
                 'trial_ends_at' => $status === CompanyStatus::Trialing ? now()->addDays(40) : null,
                 'grace_ends_at' => $status === CompanyStatus::PastDue ? now()->addDays(4) : null,
@@ -176,6 +182,7 @@ class DatabaseSeeder extends Seeder
             ]);
 
             User::factory()->forCompany($company)->create(['name' => 'Gérant '.$name]);
+            $company->serviceTypes()->createMany(TradeTemplates::serviceTypes($trade));
 
             foreach (range(1, 18) as $index) {
                 $createdAt = now()->subDays(fake()->numberBetween(0, 29))->setTime(fake()->numberBetween(7, 19), fake()->numberBetween(0, 59));

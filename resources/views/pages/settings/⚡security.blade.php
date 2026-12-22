@@ -167,12 +167,8 @@ new #[Title('Security settings')] class extends Component {
 }; ?>
 
 <section class="w-full">
-    @include('partials.settings-heading')
-
-    <flux:heading level="2" class="sr-only">{{ __('Security settings') }}</flux:heading>
-
     <x-pages::settings.layout :heading="__('Update password')" :subheading="__('Ensure your account is using a long, random password to stay secure')">
-        <form method="POST" wire:submit="updatePassword" class="mt-6 space-y-6">
+        <form method="POST" wire:submit="updatePassword" class="space-y-6">
             <flux:input
                 wire:model="current_password"
                 :label="__('Current password')"
@@ -200,19 +196,22 @@ new #[Title('Security settings')] class extends Component {
                 viewable
             />
 
-            <div class="flex items-center gap-4">
-                <flux:button variant="primary" type="submit" data-test="update-password-button">
-                    {{ __('Save') }}
-                </flux:button>
-            </div>
+            <flux:button variant="primary" type="submit" class="w-full sm:w-auto" data-test="update-password-button">
+                {{ __('Save') }}
+            </flux:button>
         </form>
 
         @if ($canManageTwoFactor)
-            <section class="mt-12">
-                <flux:heading>{{ __('Two-factor authentication') }}</flux:heading>
-                <flux:subheading>{{ __('Manage your two-factor authentication settings') }}</flux:subheading>
+            <section class="mt-10 border-t border-zinc-100 pt-8 dark:border-zinc-800">
+                <div class="flex items-center gap-2">
+                    <h3 class="text-base font-semibold text-zinc-900 dark:text-white">{{ __('Two-factor authentication') }}</h3>
+                    @if ($twoFactorEnabled)
+                        <flux:badge size="sm" color="green" icon="check">{{ __('Activée') }}</flux:badge>
+                    @endif
+                </div>
+                <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Manage your two-factor authentication settings') }}</p>
 
-                <div class="flex flex-col w-full mx-auto space-y-6 text-sm" wire:cloak>
+                <div class="mt-4 flex w-full flex-col space-y-6 text-sm" wire:cloak>
                     @if ($twoFactorEnabled)
                         <div class="space-y-4">
                             <flux:text>
@@ -223,6 +222,7 @@ new #[Title('Security settings')] class extends Component {
                                 <flux:button
                                     variant="danger"
                                     wire:click="disable"
+                                    class="w-full sm:w-auto"
                                 >
                                     {{ __('Disable 2FA') }}
                                 </flux:button>
@@ -239,7 +239,9 @@ new #[Title('Security settings')] class extends Component {
                             <flux:modal.trigger name="two-factor-setup-modal">
                                 <flux:button
                                     variant="primary"
+                                    icon="shield-check"
                                     wire:click="$dispatch('start-two-factor-setup')"
+                                    class="w-full sm:w-auto"
                                 >
                                     {{ __('Enable 2FA') }}
                                 </flux:button>
@@ -253,12 +255,12 @@ new #[Title('Security settings')] class extends Component {
         @endif
 
         @if ($canManagePasskeys)
-            <section class="mt-12">
-                <flux:heading>{{ __('Passkeys') }}</flux:heading>
-                <flux:subheading>{{ __('Manage your passkeys for passwordless sign-in') }}</flux:subheading>
+            <section class="mt-10 border-t border-zinc-100 pt-8 dark:border-zinc-800">
+                <h3 class="text-base font-semibold text-zinc-900 dark:text-white">{{ __('Passkeys') }}</h3>
+                <p class="mt-0.5 text-sm text-zinc-500 dark:text-zinc-400">{{ __('Manage your passkeys for passwordless sign-in') }}</p>
 
-                <div class="mt-6 flex flex-col w-full mx-auto space-y-6 text-sm" wire:cloak>
-                    <div class="border rounded-lg border-zinc-200 dark:border-zinc-700 overflow-hidden">
+                <div class="mt-4 flex w-full flex-col space-y-6 text-sm" wire:cloak>
+                    <div class="overflow-hidden rounded-xl border border-zinc-200 dark:border-zinc-700">
                         @forelse ($passkeys as $passkey)
                             <div class="flex items-center justify-between p-4 {{ ! $loop->last ? 'border-b border-zinc-200 dark:border-zinc-700' : '' }}">
                                 <div class="flex items-center gap-4">
@@ -284,10 +286,10 @@ new #[Title('Security settings')] class extends Component {
 
                                 <flux:button
                                     variant="ghost"
-                                    size="sm"
                                     icon="trash"
                                     icon:variant="outline"
                                     wire:click="confirmDelete({{ $passkey['id'] }})"
+                                    :aria-label="__('Remove passkey')"
                                     class="text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/50"
                                 />
                             </div>
@@ -310,7 +312,7 @@ new #[Title('Security settings')] class extends Component {
 
     <flux:modal
         name="delete-passkey-modal"
-        class="max-w-md md:min-w-md"
+        class="w-full max-w-md md:min-w-md"
         @close="closeDeleteModal"
         wire:model="showDeleteModal"
     >
@@ -322,16 +324,18 @@ new #[Title('Security settings')] class extends Component {
                 </flux:text>
             </div>
 
-            <div class="flex gap-3 justify-end">
+            <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
                 <flux:button
                     variant="outline"
                     wire:click="closeDeleteModal"
+                    class="w-full sm:w-auto"
                 >
                     {{ __('Cancel') }}
                 </flux:button>
                 <flux:button
                     variant="danger"
                     wire:click="deletePasskey"
+                    class="w-full sm:w-auto"
                 >
                     {{ __('Remove passkey') }}
                 </flux:button>

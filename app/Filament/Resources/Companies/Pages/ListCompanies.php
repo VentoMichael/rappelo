@@ -7,9 +7,8 @@ use App\Filament\Resources\Companies\CompanyResource;
 use App\Models\AuditLog;
 use App\Models\User;
 use App\Notifications\Billing\WelcomeArtisan;
-use App\Support\PhoneNumber;
+use App\Rules\ValidPhoneNumber;
 use App\Support\TradeTemplates;
-use Closure;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
@@ -35,11 +34,7 @@ class ListCompanies extends ListRecords
                     TextInput::make('name')->label(__('Nom de l\'artisan'))->required()->maxLength(255),
                     TextInput::make('email')->label(__('E-mail'))->email()->required()->unique(User::class, 'email'),
                     TextInput::make('phone')->label(__('GSM'))->tel()->required()
-                        ->rule(fn () => function (string $attribute, mixed $value, Closure $fail): void {
-                            if (PhoneNumber::normalize((string) $value) === null) {
-                                $fail(__('Ce numéro ne semble pas valide.'));
-                            }
-                        }),
+                        ->rule(new ValidPhoneNumber),
                     Toggle::make('send_welcome')->label(__('Envoyer l\'e-mail de bienvenue avec un lien de connexion'))->default(true),
                 ])
                 ->action(function (array $data, CreateCompany $createCompany): void {

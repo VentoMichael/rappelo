@@ -15,6 +15,18 @@ abstract class BillingMail extends Notification implements ShouldQueue
 {
     use Queueable;
 
+    public int $tries = 3;
+
+    /**
+     * @var list<int>
+     */
+    public array $backoff = [30, 120];
+
+    /**
+     * Sent by the artisan to themselves from the test page.
+     */
+    public bool $isTest = false;
+
     public function __construct(public Company $company) {}
 
     /**

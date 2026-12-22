@@ -10,7 +10,8 @@ use Illuminate\Support\Str;
 /**
  * Shrinks the photos clients send from their phone and strips their metadata
  * (including GPS position) by re-encoding them as JPEG. Formats GD cannot
- * read, such as HEIC, are stored as they are.
+ * read, such as HEIC, are stored as they are. Most photos arrive already
+ * reduced by the form itself.
  */
 class PhotoOptimizer
 {

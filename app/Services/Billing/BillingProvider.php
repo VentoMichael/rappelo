@@ -31,8 +31,18 @@ interface BillingProvider
 
     /**
      * Stop the subscription at the end of the paid period.
+     *
+     * @throws BillingFailed
      */
     public function cancel(Company $company): void;
+
+    /**
+     * Stop every subscription at once, without any further payment. Used when
+     * the account is deleted, or when the current period was never paid.
+     *
+     * @throws BillingFailed
+     */
+    public function cancelNow(Company $company): void;
 
     public function resume(Company $company): void;
 

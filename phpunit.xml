@@ -28,6 +28,10 @@
         <env name="TURNSTILE_SITE_KEY" value=""/>
         <env name="TURNSTILE_SECRET" value=""/>
         <env name="RAPPELO_PEPPOL_DRIVER" value="log"/>
+        <env name="RAPPELO_SMS_DRIVER" value="log"/>
+        <env name="RAPPELO_TESTS_PER_HOUR" value="10"/>
+        <env name="VAPID_PUBLIC_KEY" value=""/>
+        <env name="VAPID_PRIVATE_KEY" value=""/>
         <env name="DB_URL" value=""/>
         <env name="MAIL_MAILER" value="array"/>
         <env name="QUEUE_CONNECTION" value="sync"/>

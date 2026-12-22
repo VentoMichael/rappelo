@@ -3,6 +3,7 @@
 namespace Tests\Fakes;
 
 use App\Models\Company;
+use App\Services\Billing\BillingFailed;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\InvoiceData;
 use App\Services\Billing\Plan;
@@ -24,6 +25,8 @@ class FakeBillingProvider implements BillingProvider
 
     /** @var list<string> */
     public array $calls = [];
+
+    public bool $fails = false;
 
     public ?string $checkoutPlanId = null;
 
@@ -71,6 +74,16 @@ class FakeBillingProvider implements BillingProvider
         $this->calls[] = 'cancel';
         $this->state = SubscriptionState::Cancelling;
         $this->endsAt = CarbonImmutable::now()->addDays(20);
+    }
+
+    public function cancelNow(Company $company): void
+    {
+        if ($this->fails) {
+            throw new BillingFailed('Stripe is down');
+        }
+
+        $this->calls[] = 'cancelNow';
+        $this->state = SubscriptionState::Ended;
     }
 
     public function resume(Company $company): void

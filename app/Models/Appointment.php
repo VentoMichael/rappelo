@@ -52,6 +52,15 @@ class Appointment extends Model
         return $this->belongsTo(Lead::class);
     }
 
+    /**
+     * Appointments booked less than a day ahead get no reminder: the client
+     * just agreed on the time.
+     */
+    public function willBeReminded(): bool
+    {
+        return $this->created_at->diffInHours($this->starts_at) >= 24;
+    }
+
     public function label(): string
     {
         return __(':day à :time', [

@@ -5,7 +5,7 @@
         <!-- Session Status -->
         <x-auth-session-status class="text-center" :status="session('status')" />
 
-        <form method="POST" action="{{ route('register.store') }}" class="flex flex-col gap-6">
+        <form method="POST" action="{{ route('register.store') }}" class="flex flex-col gap-5">
             @csrf
             <!-- Name -->
             <flux:input
@@ -83,16 +83,20 @@
                 viewable
             />
 
-            <div class="flex items-center justify-end">
-                <flux:button type="submit" variant="primary" class="w-full" data-test="register-user-button">
+            <div>
+                <flux:button type="submit" variant="primary" class="h-12 w-full text-base" data-test="register-user-button">
                     {{ __('Create account') }}
                 </flux:button>
+                <p class="mt-3 flex items-center justify-center gap-1.5 text-center text-xs text-zinc-500 lg:hidden dark:text-zinc-400">
+                    <flux:icon.shield-check variant="micro" class="shrink-0" />
+                    {{ __('Sans carte bancaire. Sans engagement. Installé en 10 minutes.') }}
+                </p>
             </div>
         </form>
 
-        <div class="space-x-1 rtl:space-x-reverse text-center text-sm text-zinc-600 dark:text-zinc-400">
+        <div class="border-t border-zinc-100 pt-5 text-center text-sm text-zinc-600 dark:border-zinc-800 dark:text-zinc-400">
             <span>{{ __('Already have an account?') }}</span>
-            <flux:link :href="route('login')" wire:navigate>{{ __('Log in') }}</flux:link>
+            <flux:link :href="route('login')" wire:navigate class="font-semibold">{{ __('Log in') }}</flux:link>
         </div>
     </div>
 </x-layouts::auth>

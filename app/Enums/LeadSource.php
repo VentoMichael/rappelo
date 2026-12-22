@@ -12,6 +12,20 @@ enum LeadSource: string
     case WhatsApp = 'whatsapp';
     case Qr = 'qr';
     case Direct = 'direct';
+    case Referral = 'recommandation';
+    case Phone = 'telephone';
+    case Test = 'test';
+
+    /**
+     * The source named in a public link. "Phone" and "Test" are reserved for
+     * what artisans add themselves, from their agenda or the test page.
+     */
+    public static function fromLink(mixed $value): self
+    {
+        $source = is_string($value) ? self::tryFrom($value) : null;
+
+        return $source === null || in_array($source, [self::Phone, self::Test], true) ? self::Direct : $source;
+    }
 
     public function label(): string
     {
@@ -24,6 +38,9 @@ enum LeadSource: string
             self::WhatsApp => 'WhatsApp',
             self::Qr => __('QR code'),
             self::Direct => __('Lien direct'),
+            self::Referral => __('Recommandé par Rappelo'),
+            self::Phone => __('Par téléphone'),
+            self::Test => __('Essai'),
         };
     }
 }

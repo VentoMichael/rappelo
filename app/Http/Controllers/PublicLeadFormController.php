@@ -4,19 +4,22 @@ namespace App\Http\Controllers;
 
 use App\Actions\Leads\CreateLead;
 use App\Enums\LeadSource;
+use App\Enums\LeadStatus;
 use App\Models\Call;
 use App\Models\Company;
 use App\Models\Lead;
 use App\Models\ServiceType;
+use App\Rules\ValidPhoneNumber;
 use App\Services\Turnstile;
 use App\Support\Locales;
 use App\Support\PhoneNumber;
-use Closure;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\Response;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\App;
+use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
 use Illuminate\Support\MessageBag;
 use Illuminate\Validation\Rule;
@@ -31,6 +34,8 @@ use Symfony\Component\HttpFoundation\Response as SymfonyResponse;
 class PublicLeadFormController extends Controller
 {
     public const TRIAGE_ANSWERS = ['Oui', 'Non', 'Je ne sais pas'];
+
+    private const REQUESTS_PER_CONTACT_PER_HOUR = 5;
 
     public function __construct(private Turnstile $turnstile) {}
 
@@ -47,7 +52,44 @@ class PublicLeadFormController extends Controller
 
     public function show(Request $request, Company $company): Response
     {
-        return $this->form($request, $company, embedded: false);
+        $input = $this->inputFromDeclinedLead($company, $request->query('demande'));
+
+        return $this->form($request, $company, embedded: false, input: $input, isForwarded: $input !== []);
+    }
+
+    /**
+     * A client whose request was declined does not type it again for another
+     * artisan. The token is the secret one of their tracking page.
+     *
+     * @return array<string, mixed>
+     */
+    private function inputFromDeclinedLead(Company $company, mixed $token): array
+    {
+        if (! is_string($token) || $token === '') {
+            return [];
+        }
+
+        $lead = Lead::query()
+            ->withoutGlobalScopes()
+            ->with(['serviceType' => fn ($query) => $query->withoutGlobalScopes(), 'customer' => fn ($query) => $query->withoutGlobalScopes()])
+            ->where('public_token', $token)
+            ->where('status', LeadStatus::Declined)
+            ->first();
+
+        if ($lead === null) {
+            return [];
+        }
+
+        return [
+            'service_type_id' => $this->serviceTypes($company)->firstWhere('label', $lead->serviceType?->label)?->id,
+            'is_urgent' => $lead->is_urgent,
+            'description' => $lead->description,
+            'name' => $lead->customer->name,
+            'phone' => $lead->customer->phone === null ? null : PhoneNumber::format($lead->customer->phone),
+            'email' => $lead->customer->email,
+            'address' => $lead->customer->address,
+            'postcode' => $lead->customer->postcode,
+        ];
     }
 
     public function embed(Request $request, Company $company): Response
@@ -68,7 +110,7 @@ class PublicLeadFormController extends Controller
     /**
      * @param  array<string, mixed>  $input
      */
-    private function form(Request $request, Company $company, bool $embedded, array $input = [], ?MessageBag $errors = null, int $status = 200): Response
+    private function form(Request $request, Company $company, bool $embedded, array $input = [], ?MessageBag $errors = null, int $status = 200, bool $isForwarded = false): Response
     {
         $this->useCompanyLocaleByDefault($request, $company);
         $call = $this->callFromLink($company, $request->input('appel'));
@@ -77,9 +119,10 @@ class PublicLeadFormController extends Controller
             'company' => $company,
             'serviceTypes' => $this->serviceTypes($company),
             'embedded' => $embedded,
+            'isForwarded' => $isForwarded,
             'source' => $this->source($request, $call),
             'call' => $call,
-            'input' => $input + ['phone' => $call?->from_number],
+            'input' => $input + ['phone' => $call?->from_number ? PhoneNumber::format($call->from_number) : null],
             'triageAnswers' => self::TRIAGE_ANSWERS,
             'responsePromise' => $company->responsePromise(),
             'turnstileSiteKey' => $this->turnstile->isEnabled() ? $this->turnstile->siteKey() : null,
@@ -113,6 +156,22 @@ class PublicLeadFormController extends Controller
         }
 
         $data = $validator->validated();
+        $contactField = filled($data['phone'] ?? null) ? 'phone' : 'email';
+        $contact = PhoneNumber::normalize($data['phone'] ?? null) ?? mb_strtolower((string) $data['email']);
+
+        $alreadySent = $this->alreadySent($company, $contactField, $contact, $data['description']);
+
+        if ($alreadySent !== null) {
+            return $this->received($company, $alreadySent, $embedded);
+        }
+
+        // Each request texts or e-mails this contact: nobody may use the form to flood someone.
+        if (! RateLimiter::attempt('lead-contact:'.sha1($contact), self::REQUESTS_PER_CONTACT_PER_HOUR, fn (): bool => true, 3600)) {
+            $errors = new MessageBag([$contactField => __('Plusieurs demandes viennent déjà d\'être envoyées avec ces coordonnées. Appelez directement le :phone.', ['phone' => $company->formattedPhone()])]);
+
+            return $this->form($request, $company, $embedded, $request->except('photos'), $errors, 429);
+        }
+
         $serviceType = $serviceTypes->firstWhere('id', (int) ($data['service_type_id'] ?? 0));
         $call = $this->callFromLink($company, $data['appel'] ?? null);
 
@@ -134,11 +193,29 @@ class PublicLeadFormController extends Controller
             $call,
         );
 
-        if ($embedded) {
-            return $this->thanks($company, $lead, embedded: true);
-        }
+        return $this->received($company, $lead, $embedded);
+    }
 
-        return redirect()->route('tracking.show', ['token' => $lead->public_token, 'nouveau' => 1]);
+    private function received(Company $company, Lead $lead, bool $embedded): Response|RedirectResponse
+    {
+        return $embedded
+            ? $this->thanks($company, $lead, embedded: true)
+            : redirect()->route('tracking.show', ['token' => $lead->public_token, 'nouveau' => 1]);
+    }
+
+    /**
+     * The same request sent twice, by a double tap or a page sent again on a slow
+     * network: the artisan must not receive it twice.
+     */
+    private function alreadySent(Company $company, string $contactField, string $contact, string $description): ?Lead
+    {
+        return Lead::query()
+            ->withoutGlobalScopes()
+            ->where('company_id', $company->id)
+            ->where('description', $description)
+            ->where('created_at', '>=', now()->subMinutes(10))
+            ->whereHas('customer', fn (Builder $query): Builder => $query->withoutGlobalScopes()->where($contactField, $contact))
+            ->first();
     }
 
     private function thanks(Company $company, ?Lead $lead, bool $embedded): Response
@@ -166,11 +243,7 @@ class PublicLeadFormController extends Controller
             'photos' => ['nullable', 'array', 'max:5'],
             'photos.*' => ['file', 'mimes:jpg,jpeg,png,webp,heic,heif', 'max:12288'],
             'name' => ['required', 'string', 'max:120'],
-            'phone' => ['nullable', 'required_without:email', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail): void {
-                if (PhoneNumber::normalize((string) $value) === null) {
-                    $fail(__('Ce numéro de téléphone ne semble pas valide.'));
-                }
-            }],
+            'phone' => ['nullable', 'required_without:email', 'string', 'max:30', new ValidPhoneNumber],
             'email' => ['nullable', 'email', 'max:190'],
             'address' => ['nullable', 'string', 'max:190'],
             'postcode' => ['required', 'regex:/^\d{4}$/'],
@@ -191,6 +264,7 @@ class PublicLeadFormController extends Controller
             'description.max' => __('La description est trop longue (3000 caractères maximum).'),
             'photos.max' => __('Vous pouvez envoyer 5 photos au maximum.'),
             'photos.*.mimes' => __('Les photos doivent être au format JPG, PNG, WEBP ou HEIC.'),
+            'photos.*.uploaded' => __('Une photo est trop lourde pour être envoyée. Retirez-la ou choisissez-en une plus petite.'),
             'photos.*.max' => __('Chaque photo doit faire moins de 12 Mo.'),
             'name.required' => __('Indiquez votre nom.'),
             'phone.required_without' => __('Indiquez un numéro de téléphone ou une adresse e-mail.'),
@@ -248,7 +322,7 @@ class PublicLeadFormController extends Controller
             return LeadSource::Call;
         }
 
-        return LeadSource::tryFrom((string) $request->input('src')) ?? LeadSource::Direct;
+        return LeadSource::fromLink($request->input('src'));
     }
 
     /**

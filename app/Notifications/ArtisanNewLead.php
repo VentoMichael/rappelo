@@ -2,26 +2,21 @@
 
 namespace App\Notifications;
 
-use App\Models\Company;
 use App\Models\Lead;
+use App\Notifications\Messages\RappeloMail;
 use App\Notifications\Messages\SmsMessage;
 use App\Support\MagicLink;
-use App\Support\PhoneNumber;
 use Illuminate\Notifications\Messages\MailMessage;
 use Illuminate\Support\Str;
+use NotificationChannels\WebPush\WebPushMessage;
 
-class ArtisanNewLead extends CompanyNotification
+class ArtisanNewLead extends ArtisanNotification
 {
     public function __construct(public Lead $lead, public bool $isReminder = false) {}
 
-    public function company(): Company
+    public function origin(): Lead
     {
-        return $this->lead->company;
-    }
-
-    protected function channels(object $notifiable): array
-    {
-        return $this->artisanChannels();
+        return $this->lead;
     }
 
     public function toSms(object $notifiable): SmsMessage
@@ -37,12 +32,12 @@ class ArtisanNewLead extends CompanyNotification
             'prefix' => $prefix,
             'title' => $lead->title(),
             'customer' => $lead->customer->name,
-            'phone' => PhoneNumber::format($lead->customer->phone),
+            'phone' => $lead->customer->contact(),
             'description' => Str::limit($lead->description, 80),
             'url' => MagicLink::forLead($lead),
         ]);
 
-        return new SmsMessage($this->company(), 'artisan_new_lead', $body, $lead);
+        return $this->sms('artisan_new_lead', $body);
     }
 
     public function toMail(object $notifiable): MailMessage
@@ -53,13 +48,32 @@ class ArtisanNewLead extends CompanyNotification
             ? __('[URGENT] Nouvelle demande : :title – :customer', $replace)
             : __('Nouvelle demande : :title – :customer', $replace);
 
-        return (new MailMessage)
+        return (new RappeloMail)
             ->subject($subject)
-            ->greeting(__('Nouvelle demande'))
-            ->line('**'.$lead->customer->name.'** – '.PhoneNumber::format($lead->customer->phone).' – '.($lead->customer->postcode ?? ''))
+            ->tone($lead->is_urgent ? 'danger' : 'brand')
+            ->headline(($lead->is_urgent ? __('Urgent : :title', $replace) : $lead->title()))
             ->line($lead->description)
-            ->line(__(':count photo(s) jointe(s).', ['count' => $lead->photos->count()]))
+            ->lineIf($lead->photos->isNotEmpty(), __(':count photo(s) jointe(s).', ['count' => $lead->photos->count()]))
+            ->highlight($lead->customer->name, $lead->customer->contact(), trim($lead->customer->address.' '.$lead->customer->postcode))
             ->action(__('Voir et répondre'), MagicLink::forLead($lead))
             ->line(__('Ce lien vous connecte directement, sans mot de passe. Il expire dans :hours heures.', ['hours' => config('rappelo.magic_link_hours')]));
+    }
+
+    public function toWebPush(object $notifiable): WebPushMessage
+    {
+        $lead = $this->lead;
+        $title = match (true) {
+            $this->isReminder => __('Rappel urgent : :title', ['title' => $lead->title()]),
+            $lead->is_urgent => __('Urgent : :title', ['title' => $lead->title()]),
+            default => __('Nouvelle demande : :title', ['title' => $lead->title()]),
+        };
+
+        return $this->pushMessage(
+            $title,
+            $lead->customer->name.' – '.Str::limit($lead->description, 120),
+            route('app.leads.show', $lead),
+            "lead-{$lead->id}",
+            $lead->is_urgent,
+        );
     }
 }

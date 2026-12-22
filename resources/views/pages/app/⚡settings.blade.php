@@ -1,10 +1,14 @@
 <?php
 
+use App\Rules\BelgianVatNumber;
+use App\Rules\ValidPhoneNumber;
+use App\Rules\WebsiteDomains;
 use App\Models\AvailabilityRule;
 use App\Models\Company;
 use App\Services\Peppol\UblInvoice;
 use App\Support\Locales;
 use App\Support\PhoneNumber;
+use App\Support\TradeTemplates;
 use Illuminate\Validation\Rule;
 use Flux\Flux;
 use Illuminate\Support\Facades\Auth;
@@ -16,6 +20,7 @@ new #[Title('Réglages')] class extends Component {
     public string $name = '';
     public string $phone = '';
     public string $email = '';
+    public string $trade = '';
     public bool $acceptsUrgent = true;
     public bool $notifyViaSms = true;
     public bool $notifyViaMail = true;
@@ -42,6 +47,7 @@ new #[Title('Réglages')] class extends Component {
         $this->name = $company->name;
         $this->phone = PhoneNumber::format($company->phone);
         $this->email = $company->email;
+        $this->trade = (string) $company->trade;
         $this->acceptsUrgent = $company->accepts_urgent;
         $this->notifyViaSms = $company->notify_via_sms;
         $this->notifyViaMail = $company->notify_via_mail;
@@ -83,19 +89,12 @@ new #[Title('Réglages')] class extends Component {
     {
         $this->validate([
             'name' => ['required', 'string', 'max:120'],
-            'phone' => ['required', 'string', 'max:30', function (string $attribute, mixed $value, Closure $fail): void {
-                if (PhoneNumber::normalize((string) $value) === null) {
-                    $fail(__('Ce numéro ne semble pas valide.'));
-                }
-            }],
+            'phone' => ['required', 'string', 'max:30', new ValidPhoneNumber],
             'email' => ['required', 'email', 'max:190'],
+            'trade' => ['nullable', Rule::in(array_keys(TradeTemplates::TRADES))],
             'voiceMessage' => ['nullable', 'string', 'max:500'],
             'locale' => ['required', Rule::in(Locales::codes())],
-            'vatNumber' => ['nullable', 'string', 'max:20', function (string $attribute, mixed $value, Closure $fail): void {
-                if (filled($value) && UblInvoice::enterpriseNumber((string) $value) === null) {
-                    $fail(__('Numéro de TVA belge invalide (BE0123456789).'));
-                }
-            }],
+            'vatNumber' => ['nullable', 'string', 'max:20', new BelgianVatNumber],
             'billingAddress' => ['nullable', 'string', 'max:190'],
             'billingPostcode' => ['nullable', 'string', 'max:10'],
             'billingCity' => ['nullable', 'string', 'max:100'],
@@ -104,10 +103,11 @@ new #[Title('Réglages')] class extends Component {
                     $fail(__('Gardez {lien} dans le message : c\'est le lien vers votre formulaire.'));
                 }
             }],
-            'postcodes' => ['nullable', 'string', 'regex:/^[\d,\s]*$/'],
-            'embedDomains' => ['nullable', 'string', 'max:500'],
+            'postcodes' => ['nullable', 'string', 'max:5000', 'regex:/^[\d,\s]*$/'],
+            'embedDomains' => ['nullable', 'string', 'max:500', new WebsiteDomains],
             'hours.*.start' => ['required_if:hours.*.open,true', 'date_format:H:i'],
             'hours.*.end' => ['required_if:hours.*.open,true', 'date_format:H:i'],
+            'serviceTypes' => ['array', 'max:50'],
             'serviceTypes.*.label' => ['required', 'string', 'max:80'],
             'serviceTypes.*.duration_minutes' => ['required', 'integer', 'min:15', 'max:480'],
             'serviceTypes.*.questions' => ['nullable', 'string', 'max:1000'],
@@ -131,6 +131,7 @@ new #[Title('Réglages')] class extends Component {
                 'name' => $this->name,
                 'phone' => PhoneNumber::normalize($this->phone),
                 'email' => $this->email,
+                'trade' => $this->trade ?: null,
                 'accepts_urgent' => $this->acceptsUrgent,
                 'notify_via_sms' => $this->notifyViaSms,
                 'notify_via_mail' => $this->notifyViaMail,
@@ -142,10 +143,7 @@ new #[Title('Réglages')] class extends Component {
                 'billing_city' => $this->billingCity ?: null,
                 'missed_call_sms' => filled($this->missedCallSms) && ! in_array(trim($this->missedCallSms), [Company::DEFAULT_MISSED_CALL_SMS, __(Company::DEFAULT_MISSED_CALL_SMS)], true) ? trim($this->missedCallSms) : null,
                 'postcodes' => $this->splitList($this->postcodes) ?: null,
-                'allowed_embed_domains' => array_map(
-                    fn (string $domain) => preg_replace('#^https?://|/.*$#', '', $domain),
-                    $this->splitList($this->embedDomains),
-                ) ?: null,
+                'allowed_embed_domains' => WebsiteDomains::parse($this->embedDomains) ?: null,
             ]);
 
             $company->availabilityRules()->delete();
@@ -190,111 +188,197 @@ new #[Title('Réglages')] class extends Component {
     }
 }; ?>
 
-<div class="mx-auto w-full max-w-3xl">
-    <flux:heading size="xl" level="1">{{ __('Réglages') }}</flux:heading>
+<div class="mx-auto w-full max-w-3xl space-y-6">
+    <x-page-header :title="__('Réglages')" :subtitle="__('Ce que vos clients voient, et comment Rappelo vous prévient.')" />
 
-    <form wire:submit="save" class="mt-6 space-y-6">
-        <flux:card class="space-y-4">
-            <flux:heading>{{ __('Votre entreprise') }}</flux:heading>
+    <form wire:submit="save" class="space-y-6">
+        {{-- Company --}}
+        <x-card aria-labelledby="settings-company" class="space-y-5">
+            <x-section-title id="settings-company" :title="__('Votre entreprise')" :subtitle="__('Ces informations apparaissent sur votre formulaire et dans les messages à vos clients.')" />
             <flux:input wire:model="name" :label="__('Nom affiché aux clients')" required />
-            <div class="grid gap-4 sm:grid-cols-2">
-                <flux:input wire:model="phone" type="tel" :label="__('Votre GSM')" :description="__('Affiché pour les urgences.')" required />
-                <flux:input wire:model="email" type="email" :label="__('E-mail des notifications')" required />
+            <div class="grid gap-5 sm:grid-cols-2">
+                <flux:input wire:model="phone" type="tel" inputmode="tel" :label="__('Votre GSM')" :description="__('Affiché pour les urgences.')" required />
+                <flux:input wire:model="email" type="email" :label="__('E-mail des notifications')" :description="__('Les nouvelles demandes y arrivent.')" required />
             </div>
+            <flux:select wire:model="trade" :label="__('Votre métier')" :description="__('Les clients d\'un confrère qui doit refuser peuvent vous être envoyés, et inversement.')">
+                @if ($trade === '')
+                    <flux:select.option value="">{{ __('Choisir…') }}</flux:select.option>
+                @endif
+                @foreach (TradeTemplates::options() as $value => $label)
+                    <flux:select.option :value="$value">{{ $label }}</flux:select.option>
+                @endforeach
+            </flux:select>
             <flux:select wire:model="locale" :label="__('Langue de vos clients')" :description="__('Langue du message vocal, du SMS et du formulaire quand le client n\'en choisit pas une autre.')">
                 @foreach (Locales::SUPPORTED as $code => $language)
                     <flux:select.option :value="$code">{{ $language }}</flux:select.option>
                 @endforeach
             </flux:select>
-        </flux:card>
+        </x-card>
 
-        <flux:card class="space-y-4">
-            <flux:heading>{{ __('Facturation') }}</flux:heading>
-            <flux:text>{{ __('Vos factures Rappelo vous sont envoyées par Peppol, comme l\'exige la loi belge. Indiquez votre numéro de TVA.') }}</flux:text>
-            <flux:input wire:model="vatNumber" :label="__('N° de TVA')" placeholder="BE0123456789" />
-            <flux:input wire:model="billingAddress" :label="__('Adresse')" />
-            <div class="grid gap-4 sm:grid-cols-2">
-                <flux:input wire:model="billingPostcode" :label="__('Code postal')" />
-                <flux:input wire:model="billingCity" :label="__('Localité')" />
+        {{-- Opening hours --}}
+        <x-card aria-labelledby="settings-hours">
+            <x-section-title id="settings-hours" :title="__('Horaires')" :subtitle="__('Ils servent à annoncer au client quand vous répondrez, et à suggérer des créneaux.')" />
+
+            <ul class="mt-4 divide-y divide-zinc-100 dark:divide-zinc-800">
+                @foreach (array_keys(\App\Models\AvailabilityRule::WEEKDAYS) as $weekday)
+                    @php($dayName = ucfirst(now()->isoWeekday($weekday)->translatedFormat('l')))
+                    @php($isOpen = (bool) $hours[$weekday]['open'])
+                    <li wire:key="day-{{ $weekday }}" class="py-3 first:pt-0 last:pb-0 sm:flex sm:min-h-14 sm:items-center sm:gap-4">
+                        <div class="flex min-h-10 items-center justify-between gap-3 sm:w-44 sm:shrink-0">
+                            <span @class(['font-medium', 'text-zinc-900 dark:text-white' => $isOpen, 'text-zinc-500 dark:text-zinc-400' => ! $isOpen])>{{ $dayName }}</span>
+                            <flux:switch wire:model.live="hours.{{ $weekday }}.open" :aria-label="__(':day : ouvert', ['day' => $dayName])" />
+                        </div>
+                        <div class="mt-2 flex-1 sm:mt-0">
+                            @if ($isOpen)
+                                <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:max-w-xs">
+                                    <flux:input type="time" wire:model="hours.{{ $weekday }}.start" :aria-label="__(':day, début', ['day' => $dayName])" class="tabular-nums" />
+                                    <span class="text-sm text-zinc-500" aria-hidden="true">{{ __('à') }}</span>
+                                    <flux:input type="time" wire:model="hours.{{ $weekday }}.end" :aria-label="__(':day, fin', ['day' => $dayName])" class="tabular-nums" />
+                                </div>
+                                <flux:error name="hours.{{ $weekday }}.end" />
+                            @else
+                                <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Fermé') }}</p>
+                            @endif
+                        </div>
+                    </li>
+                @endforeach
+            </ul>
+        </x-card>
+
+        {{-- Service area --}}
+        <x-card aria-labelledby="settings-zone" class="space-y-5">
+            <x-section-title id="settings-zone" :title="__('Zone d\'intervention')" :subtitle="__('Les demandes hors zone sont signalées. Laissez vide pour ne rien filtrer.')" />
+            <flux:input wire:model="postcodes" inputmode="numeric" :label="__('Codes postaux')" placeholder="4000, 4020, 4100" :description="__('Séparés par des virgules.')" />
+        </x-card>
+
+        {{-- Service types --}}
+        <x-card aria-labelledby="settings-services" class="space-y-4">
+            <x-section-title id="settings-services" :title="__('Types d\'intervention')" :subtitle="__('Ce que le client peut choisir sur votre formulaire, et les questions oui/non que vous lui posez pour savoir à quoi vous attendre.')" />
+
+            <div class="space-y-3">
+                @forelse ($serviceTypes as $index => $serviceType)
+                    @php($questionCount = count(array_filter(array_map('trim', explode("\n", (string) $serviceType['questions'])))))
+                    <div
+                        wire:key="service-type-{{ $serviceType['id'] ?? 'new-'.$index }}"
+                        x-data="{ open: @js($serviceType['id'] === null || $errors->has('serviceTypes.'.$index.'.*')) }"
+                        class="rounded-xl border border-zinc-200 dark:border-zinc-700"
+                    >
+                        <button
+                            type="button"
+                            x-on:click="open = ! open"
+                            x-bind:aria-expanded="open"
+                            aria-controls="service-type-panel-{{ $index }}"
+                            class="flex w-full items-center gap-3 rounded-xl px-4 py-3 text-start transition hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-brand-600 dark:hover:bg-zinc-800/60"
+                        >
+                            <span class="min-w-0 flex-1">
+                                <span class="block truncate font-semibold text-zinc-900 dark:text-white" x-text="$wire.serviceTypes[{{ $index }}]?.label || @js(__('Nouveau type d\'intervention'))">{{ $serviceType['label'] ?: __('Nouveau type d\'intervention') }}</span>
+                                <span class="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
+                                    <span class="inline-flex items-center gap-1 tabular-nums"><flux:icon.clock variant="micro" /><span x-text="($wire.serviceTypes[{{ $index }}]?.duration_minutes || '?') + ' min'">{{ $serviceType['duration_minutes'] }} min</span></span>
+                                    <span aria-hidden="true">·</span>
+                                    <span>{{ trans_choice(':count question|:count questions', $questionCount, ['count' => $questionCount]) }}</span>
+                                    <span x-show="$wire.serviceTypes[{{ $index }}]?.is_urgent_allowed" @class(['hidden' => ! $serviceType['is_urgent_allowed']])>
+                                        <flux:badge size="sm" color="red" icon="bolt">{{ __('Urgence possible') }}</flux:badge>
+                                    </span>
+                                    <span x-show="! $wire.serviceTypes[{{ $index }}]?.active" @class(['hidden' => $serviceType['active']])>
+                                        <flux:badge size="sm" color="zinc" icon="eye-slash">{{ __('Masqué') }}</flux:badge>
+                                    </span>
+                                </span>
+                            </span>
+                            <span class="shrink-0 text-sm font-medium text-brand-700 dark:text-brand-300" x-text="open ? @js(__('Fermer')) : @js(__('Modifier'))">{{ __('Modifier') }}</span>
+                        </button>
+
+                        <div id="service-type-panel-{{ $index }}" x-show="open" x-cloak class="space-y-5 border-t border-zinc-100 p-4 dark:border-zinc-800">
+                            <div class="grid gap-4 sm:grid-cols-[1fr_9rem]">
+                                <flux:input wire:model="serviceTypes.{{ $index }}.label" :label="__('Intitulé')" :placeholder="__('Ex. : Fuite d\'eau')" />
+                                <flux:input wire:model="serviceTypes.{{ $index }}.duration_minutes" type="number" inputmode="numeric" min="15" step="15" :label="__('Durée (min)')" />
+                            </div>
+                            <flux:textarea
+                                wire:model="serviceTypes.{{ $index }}.questions"
+                                rows="3"
+                                :label="__('Questions de tri (une par ligne)')"
+                                :description="__('Le client y répond par oui ou non avant d\'envoyer sa demande.')"
+                                :placeholder="__('L\'eau coule-t-elle encore ?')"
+                            />
+                            <div class="flex flex-col gap-4 rounded-lg bg-zinc-50 p-4 dark:bg-zinc-800/60">
+                                <flux:switch wire:model="serviceTypes.{{ $index }}.active" :label="__('Proposé aux clients')" :description="__('Visible dans votre formulaire.')" />
+                                <flux:switch wire:model="serviceTypes.{{ $index }}.is_urgent_allowed" :label="__('Peut être urgent')" :description="__('Le client peut indiquer que c\'est urgent pour ce type d\'intervention.')" />
+                                <p x-show="! $wire.acceptsUrgent" x-cloak class="flex items-start gap-1.5 text-xs text-amber-700 dark:text-amber-400">
+                                    <flux:icon.information-circle variant="micro" class="mt-px shrink-0" />
+                                    {{ __('Vous n\'acceptez pas les urgences (voir plus bas) : ce choix n\'a pas d\'effet pour l\'instant.') }}
+                                </p>
+                            </div>
+                        </div>
+                    </div>
+                @empty
+                    <x-empty-state icon="wrench-screwdriver" :title="__('Aucun type d\'intervention')" :description="__('Ajoutez ce que vous faites (fuite, débouchage, chaudière…) pour aider le client à décrire sa demande.')" />
+                @endforelse
             </div>
-        </flux:card>
 
-        <flux:card class="space-y-4">
-            <flux:heading>{{ __('Urgences et notifications') }}</flux:heading>
+            <flux:button icon="plus" wire:click="addServiceType" class="w-full border-dashed!">{{ __('Ajouter un type d\'intervention') }}</flux:button>
+        </x-card>
+
+        {{-- Urgencies and notifications --}}
+        <x-card aria-labelledby="settings-notify" class="space-y-5">
+            <x-section-title id="settings-notify" :title="__('Urgences et notifications')" :subtitle="__('Comment Rappelo vous prévient d\'une nouvelle demande.')" />
             <flux:switch wire:model="acceptsUrgent" :label="__('J\'accepte les demandes urgentes')" :description="__('Sinon, le formulaire indique clairement que vous ne faites pas d\'urgences.')" />
+            <flux:separator variant="subtle" />
             <flux:switch wire:model="notifyViaSms" :label="__('Me prévenir par SMS')" />
             <flux:switch wire:model="notifyViaMail" :label="__('Me prévenir par e-mail')" />
-        </flux:card>
+            <flux:separator variant="subtle" />
+            <x-push-notifications wire:ignore />
+        </x-card>
 
-        <flux:card class="space-y-4">
-            <div>
-                <flux:heading>{{ __('Horaires') }}</flux:heading>
-                <flux:text class="mt-1">{{ __('Ils servent à annoncer au client quand vous répondrez, et à suggérer des créneaux.') }}</flux:text>
-            </div>
-            @foreach (array_keys(\App\Models\AvailabilityRule::WEEKDAYS) as $weekday)
-                <div wire:key="day-{{ $weekday }}" class="grid grid-cols-[7rem_1fr_1fr] items-center gap-3">
-                    <flux:checkbox wire:model.live="hours.{{ $weekday }}.open" :label="ucfirst(now()->isoWeekday($weekday)->translatedFormat('l'))" />
-                    @if ($hours[$weekday]['open'])
-                        <flux:input type="time" wire:model="hours.{{ $weekday }}.start" size="sm" :aria-label="__('Début')" />
-                        <flux:input type="time" wire:model="hours.{{ $weekday }}.end" size="sm" :aria-label="__('Fin')" />
-                    @else
-                        <flux:text class="col-span-2">{{ __('Fermé') }}</flux:text>
-                    @endif
-                </div>
-                <flux:error name="hours.{{ $weekday }}.end" />
-            @endforeach
-        </flux:card>
+        {{-- What callers receive --}}
+        <x-card aria-labelledby="settings-messages" class="space-y-6">
+            <x-section-title id="settings-messages" :title="__('Quand vous ne décrochez pas')" :subtitle="__('Le message que l\'appelant entend, puis le SMS qu\'il reçoit avec le lien vers votre formulaire.')" />
 
-        <flux:card class="space-y-4">
-            <flux:heading>{{ __('Zone d\'intervention') }}</flux:heading>
-            <flux:input wire:model="postcodes" :label="__('Codes postaux')" placeholder="4000, 4020, 4100" :description="__('Les demandes hors zone sont signalées. Laissez vide pour ne rien filtrer.')" />
-        </flux:card>
-
-        <flux:card class="space-y-4">
-            <div class="flex items-center justify-between gap-3">
-                <flux:heading>{{ __('Types d\'intervention et questions de tri') }}</flux:heading>
-                <flux:button size="sm" icon="plus" wire:click="addServiceType">{{ __('Ajouter') }}</flux:button>
-            </div>
-            @foreach ($serviceTypes as $index => $serviceType)
-                <div wire:key="service-type-{{ $serviceType['id'] ?? 'new-'.$index }}" class="space-y-3 rounded-lg border border-zinc-200 p-4 dark:border-zinc-700">
-                    <div class="grid gap-3 sm:grid-cols-[1fr_8rem]">
-                        <flux:input wire:model="serviceTypes.{{ $index }}.label" :label="__('Intitulé')" />
-                        <flux:input wire:model="serviceTypes.{{ $index }}.duration_minutes" type="number" min="15" step="15" :label="__('Durée (min)')" />
-                    </div>
-                    <flux:textarea wire:model="serviceTypes.{{ $index }}.questions" rows="2" :label="__('Questions de tri (une par ligne)')" :placeholder="__('L\'eau coule-t-elle encore ?')" />
-                    <div class="flex flex-wrap gap-6">
-                        <flux:checkbox wire:model="serviceTypes.{{ $index }}.is_urgent_allowed" :label="__('Peut être urgent')" />
-                        <flux:checkbox wire:model="serviceTypes.{{ $index }}.active" :label="__('Proposé aux clients')" />
-                    </div>
-                </div>
-            @endforeach
-        </flux:card>
-
-        <flux:card class="space-y-4">
-            <flux:heading>{{ __('Message vocal') }}</flux:heading>
-            <flux:textarea wire:model="voiceMessage" rows="3" :label="__('Ce que l\'appelant entend quand vous ne décrochez pas')"
+            <flux:textarea wire:model="voiceMessage" rows="3" :label="__('Message vocal')"
                            :placeholder="__('Bonjour, vous êtes bien chez :name. Je suis sur chantier…', ['name' => $name])"
                            :description="__('Le rappel des numéros d\'urgence (112, gaz) est toujours ajouté à la fin.')" />
-        </flux:card>
 
-        <flux:card class="space-y-4">
-            <flux:heading>{{ __('SMS envoyé à l\'appelant') }}</flux:heading>
-            <flux:textarea wire:model.live.debounce.400ms="missedCallSms" rows="3" :label="__('Votre texte')"
-                           :placeholder="__(App\Models\Company::DEFAULT_MISSED_CALL_SMS)"
-                           :description="__('{entreprise} est remplacé par votre nom, {lien} par le lien de votre formulaire. Laissez vide pour garder le texte proposé.')" />
-            <div class="rounded-lg bg-zinc-100 p-3 text-sm dark:bg-zinc-700">
-                <div class="mb-1 text-xs font-medium uppercase tracking-wide text-zinc-500 dark:text-zinc-400">{{ __('Aperçu') }}</div>
-                {{ (new App\Models\Company(['name' => $name, 'missed_call_sms' => $missedCallSms]))->missedCallSms(url('/d/…')) }}
+            <div class="space-y-3">
+                <flux:textarea wire:model.live.debounce.400ms="missedCallSms" rows="3" :label="__('SMS envoyé à l\'appelant')"
+                               :placeholder="__(App\Models\Company::DEFAULT_MISSED_CALL_SMS)"
+                               :description="__('{entreprise} est remplacé par votre nom, {lien} par le lien de votre formulaire. Laissez vide pour garder le texte proposé.')" />
+                <div class="rounded-xl bg-zinc-100 p-4 dark:bg-zinc-800">
+                    <p class="text-xs font-medium tracking-wide text-zinc-500 uppercase dark:text-zinc-400">{{ __('Aperçu') }}</p>
+                    <p class="mt-2 max-w-sm rounded-2xl rounded-bl-md bg-white px-3.5 py-2.5 text-sm text-zinc-800 shadow-xs dark:bg-zinc-700 dark:text-zinc-100">
+                        {{ (new App\Models\Company(['name' => $name, 'missed_call_sms' => $missedCallSms]))->missedCallSms(url('/d/…')) }}
+                    </p>
+                </div>
             </div>
-        </flux:card>
+        </x-card>
 
-        <flux:card class="space-y-4">
-            <flux:heading>{{ __('Sites autorisés pour l\'iframe') }}</flux:heading>
-            <flux:input wire:model="embedDomains" placeholder="www.plomberie-dupont.be" :description="__('Laissez vide pour autoriser tous les sites.')" />
-        </flux:card>
+        {{-- Billing details --}}
+        <x-card aria-labelledby="settings-billing" class="space-y-5">
+            <x-section-title id="settings-billing" :title="__('Facturation')" :subtitle="__('Vos factures Rappelo vous sont envoyées par Peppol, comme l\'exige la loi belge. Indiquez votre numéro de TVA.')" />
+            <flux:input wire:model="vatNumber" :label="__('N° de TVA')" placeholder="BE0123456789" />
+            <flux:input wire:model="billingAddress" :label="__('Adresse')" />
+            <div class="grid gap-5 sm:grid-cols-[10rem_1fr]">
+                <flux:input wire:model="billingPostcode" inputmode="numeric" :label="__('Code postal')" />
+                <flux:input wire:model="billingCity" :label="__('Localité')" />
+            </div>
+        </x-card>
 
-        <div class="sticky bottom-4">
-            <flux:button type="submit" variant="primary" class="w-full">{{ __('Enregistrer') }}</flux:button>
+        {{-- Website embedding (advanced) --}}
+        <x-card aria-labelledby="settings-embed" class="space-y-5">
+            <x-section-title id="settings-embed" :title="__('Sites autorisés pour l\'iframe')" :subtitle="__('Seulement si votre formulaire est intégré à votre site. Laissez vide pour autoriser tous les sites.')" />
+            <flux:input wire:model="embedDomains" placeholder="www.plomberie-dupont.be" :aria-label="__('Sites autorisés pour l\'iframe')" />
+        </x-card>
+
+        {{-- Save: in normal flow at the end, never over the fields --}}
+        <div class="space-y-3">
+            @if ($errors->isNotEmpty())
+                <flux:callout variant="danger" icon="exclamation-triangle">
+                    <flux:callout.text>{{ __('Certains champs sont à corriger : ils sont indiqués en rouge plus haut.') }}</flux:callout.text>
+                </flux:callout>
+            @endif
+            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
+                <p wire:dirty class="flex items-center gap-1.5 text-sm text-amber-700 dark:text-amber-400">
+                    <flux:icon.information-circle variant="micro" />{{ __('Modifications non enregistrées') }}
+                </p>
+                <flux:button type="submit" variant="primary" icon="check" class="h-12! w-full text-base! sm:w-auto sm:px-8!">{{ __('Enregistrer les réglages') }}</flux:button>
+            </div>
         </div>
     </form>
 </div>

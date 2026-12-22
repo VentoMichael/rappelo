@@ -2,7 +2,6 @@
 
 namespace App\Notifications;
 
-use App\Models\Company;
 use App\Models\Customer;
 use App\Models\Lead;
 use App\Notifications\Messages\SmsMessage;
@@ -11,13 +10,13 @@ use Illuminate\Notifications\Messages\MailMessage;
 /**
  * Immediate acknowledgement to the client. E-mail when possible, SMS otherwise.
  */
-class LeadReceived extends CompanyNotification
+class LeadReceived extends ClientNotification
 {
     public function __construct(public Lead $lead) {}
 
-    public function company(): Company
+    public function origin(): Lead
     {
-        return $this->lead->company;
+        return $this->lead;
     }
 
     protected function channels(object $notifiable): array
@@ -26,7 +25,7 @@ class LeadReceived extends CompanyNotification
             return ['mail'];
         }
 
-        return $this->customerChannels($notifiable);
+        return parent::channels($notifiable);
     }
 
     private function text(): string
@@ -42,22 +41,18 @@ class LeadReceived extends CompanyNotification
 
     public function toSms(object $notifiable): SmsMessage
     {
-        return new SmsMessage(
-            $this->company(),
+        return $this->sms(
             'customer_lead_received',
             __(':company : :text Suivi : :url', ['company' => $this->company()->name, 'text' => $this->text(), 'url' => $this->lead->trackingUrl()]),
-            $this->lead,
         );
     }
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject(__('Demande bien reçue – :company', ['company' => $this->company()->name]))
-            ->greeting(__('Bonjour,'))
+        return $this->mailFromCompany(__('Demande bien reçue – :company', ['company' => $this->company()->name]))
+            ->tone($this->lead->is_urgent ? 'warning' : 'brand')
             ->line($this->text())
             ->action(__('Suivre ma demande'), $this->lead->trackingUrl())
-            ->line(__('En cas de danger immédiat : 112.'))
-            ->salutation($this->company()->name);
+            ->line(__('En cas de danger immédiat : 112.'));
     }
 }

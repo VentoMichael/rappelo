@@ -2,6 +2,7 @@
 
 use App\Enums\CompanyStatus;
 use App\Models\Company;
+use App\Services\Billing\BillingFailed;
 use App\Services\Billing\Plan;
 use App\Services\Billing\StripeBillingProvider;
 use App\Services\Billing\SubscriptionState;
@@ -55,6 +56,7 @@ beforeEach(function () {
         'POST /v1/checkout/sessions' => ['id' => 'cs_test', 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.test/cs_test'],
         'GET /v1/subscriptions' => ['object' => 'list', 'has_more' => false, 'url' => '/v1/subscriptions', 'data' => [stripeSubscription()]],
         'GET /v1/subscriptions/sub_dupont' => stripeSubscription(),
+        'DELETE /v1/subscriptions/sub_dupont' => [...stripeSubscription(), 'status' => 'canceled'],
     ]);
     ApiRequestor::setHttpClient($this->stripe);
 });
@@ -118,4 +120,33 @@ test('a subscription paid at checkout is picked up even before Stripe\'s webhook
         ->and($status->planId)->toBe('price_yearly')
         ->and($status->onTrial())->toBeTrue()
         ->and($company->subscriptions()->sole())->stripe_id->toBe('sub_dupont')->stripe_status->toBe('trialing');
+});
+
+test('stopping at once ends the subscription at Stripe, even one we have not recorded yet', function () {
+    $company = Company::factory()->create(['stripe_id' => 'cus_dupont']);
+
+    app(StripeBillingProvider::class)->cancelNow($company);
+
+    expect($this->stripe->paramsFor('GET', '/v1/subscriptions')['customer'])->toBe('cus_dupont')
+        ->and($this->stripe->paramsFor('DELETE', '/v1/subscriptions/sub_dupont'))->not->toBeNull();
+});
+
+test('a subscription Stripe refuses to stop is reported as a failure', function () {
+    ApiRequestor::setHttpClient(new FakeStripeClient([]));
+    $company = Company::factory()->create(['stripe_id' => 'cus_dupont']);
+
+    app(StripeBillingProvider::class)->cancelNow($company);
+})->throws(BillingFailed::class);
+
+test('cancelling an unpaid subscription does not make it paid', function () {
+    $company = Company::factory()->create(['stripe_id' => 'cus_dupont']);
+    $company->subscriptions()->create([
+        'type' => StripeBillingProvider::SUBSCRIPTION,
+        'stripe_id' => 'sub_dupont',
+        'stripe_status' => 'past_due',
+        'stripe_price' => 'price_monthly',
+        'ends_at' => now()->addDays(10),
+    ]);
+
+    expect(app(StripeBillingProvider::class)->storedStatus($company)->state)->toBe(SubscriptionState::PastDue);
 });

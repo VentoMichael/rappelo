@@ -3,22 +3,17 @@
 namespace App\Notifications;
 
 use App\Models\Appointment;
-use App\Models\Company;
+use App\Models\Lead;
 use App\Notifications\Messages\SmsMessage;
 use Illuminate\Notifications\Messages\MailMessage;
 
-class AppointmentCancelled extends CompanyNotification
+class AppointmentCancelled extends ClientNotification
 {
     public function __construct(public Appointment $appointment) {}
 
-    public function company(): Company
+    public function origin(): Lead
     {
-        return $this->appointment->company;
-    }
-
-    protected function channels(object $notifiable): array
-    {
-        return $this->customerChannels($notifiable);
+        return $this->appointment->lead;
     }
 
     private function text(): string
@@ -32,14 +27,13 @@ class AppointmentCancelled extends CompanyNotification
 
     public function toSms(object $notifiable): SmsMessage
     {
-        return new SmsMessage($this->company(), 'customer_appointment_cancelled', $this->text(), $this->appointment->lead);
+        return $this->sms('customer_appointment_cancelled', $this->text());
     }
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
-            ->subject(__('Rendez-vous annulé – :company', ['company' => $this->company()->name]))
-            ->line($this->text())
-            ->salutation($this->company()->name);
+        return $this->mailFromCompany(__('Rendez-vous annulé – :company', ['company' => $this->company()->name]))
+            ->tone('danger')
+            ->line($this->text());
     }
 }

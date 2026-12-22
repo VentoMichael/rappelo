@@ -30,6 +30,11 @@ use Illuminate\Support\Str;
 #[Fillable(['company_id', 'provider_call_sid', 'from_number', 'from_type', 'status', 'sms_sent_at', 'lead_id'])]
 class Call extends Model
 {
+    /**
+     * Call ids starting with this prefix come from the simulator, not from a phone.
+     */
+    public const TEST_PREFIX = 'TEST-';
+
     /** @use HasFactory<CallFactory> */
     use BelongsToCompany, HasFactory;
 
@@ -60,8 +65,14 @@ class Call extends Model
         return $this->belongsTo(Lead::class);
     }
 
+    public function isTest(): bool
+    {
+        return str_starts_with($this->provider_call_sid, self::TEST_PREFIX);
+    }
+
     /**
      * Whether this caller already received our SMS from the same artisan recently.
+     * Simulated calls do not count: a test never keeps a real caller from being texted.
      */
     public function recentlyTexted(int $hours = 24): bool
     {
@@ -70,6 +81,7 @@ class Call extends Model
             ->where('company_id', $this->company_id)
             ->where('from_number', $this->from_number)
             ->whereKeyNot($this->getKey())
+            ->whereNotLike('provider_call_sid', self::TEST_PREFIX.'%')
             ->where('sms_sent_at', '>=', now()->subHours($hours))
             ->exists();
     }

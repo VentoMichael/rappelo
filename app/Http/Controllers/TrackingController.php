@@ -21,7 +21,7 @@ use Illuminate\Validation\ValidationException;
 class TrackingController extends Controller
 {
     private const NOTICES = [
-        'confirme' => 'Votre rendez-vous est confirmé. Vous recevrez un rappel la veille.',
+        'confirme' => 'Votre rendez-vous est confirmé.',
         'presence' => 'Merci, votre présence est confirmée.',
         'deplacement' => 'C\'est noté : l\'artisan va vous proposer de nouveaux créneaux.',
     ];
@@ -34,9 +34,19 @@ class TrackingController extends Controller
     public function chooseSlot(Request $request, string $token, ChooseSlot $chooseSlot): Response|RedirectResponse
     {
         $lead = $this->lead($token);
+        $slotId = (int) $request->input('slot');
+
+        if (! $lead->company->isOperational()) {
+            return $this->closed($request, $lead);
+        }
+
+        // A double tap: the first one already booked this time.
+        if ($lead->status === LeadStatus::Confirmed && $lead->slotProposals->find($slotId)?->chosen_at !== null) {
+            return $this->backToPage($token, 'confirme');
+        }
 
         try {
-            $chooseSlot->handle($lead, (int) $request->input('slot'));
+            $chooseSlot->handle($lead, $slotId);
         } catch (ValidationException $exception) {
             return $this->page($request, $lead->fresh(), $exception->validator->errors()->first(), 422);
         }
@@ -49,18 +59,26 @@ class TrackingController extends Controller
         $lead = $this->lead($token);
         $appointment = $lead->appointment;
 
-        abort_unless($appointment?->status === AppointmentStatus::Confirmed, 404);
+        if ($appointment?->status !== AppointmentStatus::Confirmed) {
+            return $this->backToPage($token);
+        }
 
         $appointment->update(['customer_confirmed_at' => now()]);
 
         return $this->backToPage($token, 'presence');
     }
 
-    public function reschedule(string $token, RequestReschedule $requestReschedule): RedirectResponse
+    public function reschedule(Request $request, string $token, RequestReschedule $requestReschedule): Response|RedirectResponse
     {
         $lead = $this->lead($token);
 
-        abort_unless($lead->status === LeadStatus::Confirmed, 404);
+        if (! $lead->company->isOperational()) {
+            return $this->closed($request, $lead);
+        }
+
+        if (! $lead->canBeRescheduled()) {
+            return $this->backToPage($token);
+        }
 
         $requestReschedule->handle($lead);
 
@@ -86,7 +104,7 @@ class TrackingController extends Controller
         return $lead;
     }
 
-    private function backToPage(string $token, string $info): RedirectResponse
+    private function backToPage(string $token, ?string $info = null): RedirectResponse
     {
         $language = request()->input('lang');
 
@@ -97,13 +115,25 @@ class TrackingController extends Controller
         ]));
     }
 
+    /**
+     * The artisan's service is paused: nobody would be told, so nothing is booked.
+     */
+    private function closed(Request $request, Lead $lead): Response
+    {
+        return $this->page($request, $lead, __('Ce service est en pause. Appelez directement le :phone.', ['phone' => $lead->company->formattedPhone()]), 422);
+    }
+
     private function page(Request $request, Lead $lead, ?string $error = null, int $status = 200): Response
     {
+        $info = $request->string('info')->toString();
+
         return response(view('public.tracking', [
             'lead' => $lead,
             'company' => $lead->company,
+            'alternatives' => $lead->status === LeadStatus::Declined ? $lead->company->alternativesFor($lead) : collect(),
             'isNew' => $request->boolean('nouveau'),
-            'notice' => isset(self::NOTICES[$request->query('info')]) ? __(self::NOTICES[$request->query('info')]) : null,
+            'notice' => isset(self::NOTICES[$info]) ? __(self::NOTICES[$info]) : null,
+            'announcesReminder' => $info === 'confirme' && $lead->appointment?->willBeReminded(),
             'error' => $error,
         ]), $status);
     }

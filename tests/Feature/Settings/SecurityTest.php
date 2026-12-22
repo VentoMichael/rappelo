@@ -148,3 +148,15 @@ test('correct password must be provided to update password', function () {
 
     $response->assertHasErrors(['current_password']);
 });
+
+test('a new password signs out the other devices', function () {
+    $user = User::factory()->create();
+    $this->actingAs($user)->get(route('profile.edit'))->assertOk();
+
+    // Changed from another device: this session still holds the old password hash.
+    User::query()->whereKey($user->id)->update(['password' => Hash::make('new-password')]);
+    auth()->setUser($user->fresh());
+
+    $this->get(route('profile.edit'))->assertRedirect(route('login'));
+    $this->assertGuest();
+});

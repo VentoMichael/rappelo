@@ -59,3 +59,41 @@ test('asking a login link for an unknown address gives the same answer and sends
 
     Notification::assertNothingSent();
 });
+
+test('the e-mailed login link signs that artisan in', function () {
+    $user = User::factory()->forCompany()->create();
+
+    $mail = (new LoginLink)->toMail($user);
+    $this->get($mail->actionUrl)->assertRedirect(route('app.leads'));
+
+    $this->assertAuthenticatedAs($user);
+});
+
+test('a link never opens an admin account', function () {
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    $this->get(MagicLink::forUser($admin))->assertRedirect(route('login'));
+
+    $this->assertGuest();
+});
+
+test('an admin asking for a login link gets the usual answer and no e-mail', function () {
+    Notification::fake();
+    $admin = User::factory()->create(['is_admin' => true]);
+
+    $this->post(route('login-link.store'), ['email' => $admin->email])->assertSessionHas('status');
+
+    Notification::assertNothingSent();
+});
+
+test('a link still asks for the two-factor code, then opens the request', function () {
+    $user = User::factory()->forCompany()->withTwoFactor()->create();
+    $lead = Lead::factory()->for($user->company)->create();
+
+    $this->get(MagicLink::forLead($lead))->assertRedirect(route('two-factor.login'));
+    $this->assertGuest();
+
+    $this->post(route('two-factor.login.store'), ['recovery_code' => 'recovery-code-1'])
+        ->assertRedirect(route('app.leads.show', $lead));
+    $this->assertAuthenticatedAs($user);
+});

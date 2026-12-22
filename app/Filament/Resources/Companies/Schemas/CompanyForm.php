@@ -3,8 +3,9 @@
 namespace App\Filament\Resources\Companies\Schemas;
 
 use App\Enums\CompanyStatus;
-use App\Services\Peppol\UblInvoice;
+use App\Rules\BelgianVatNumber;
 use App\Support\Locales;
+use App\Support\TradeTemplates;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -31,6 +32,10 @@ class CompanyForm
                             ->unique(ignoreRecord: true),
                         TextInput::make('phone')->label(__('GSM'))->tel()->required(),
                         TextInput::make('email')->label(__('E-mail'))->email()->required(),
+                        Select::make('trade')
+                            ->label(__('Métier'))
+                            ->helperText(__('Quand un artisan refuse une demande, le client voit d\'autres artisans du même métier.'))
+                            ->options(TradeTemplates::options()),
                         Select::make('locale')
                             ->label(__('Langue'))
                             ->helperText(__('Langue des messages de l\'artisan et, par défaut, de ses clients.'))
@@ -45,11 +50,7 @@ class CompanyForm
                         TextInput::make('vat_number')
                             ->label(__('N° de TVA'))
                             ->placeholder('BE0123456789')
-                            ->rule(fn () => function (string $attribute, mixed $value, \Closure $fail): void {
-                                if (filled($value) && UblInvoice::enterpriseNumber((string) $value) === null) {
-                                    $fail(__('Numéro de TVA belge invalide (BE0123456789).'));
-                                }
-                            }),
+                            ->rule(new BelgianVatNumber),
                         TextInput::make('billing_address')->label(__('Adresse')),
                         TextInput::make('billing_postcode')->label(__('Code postal')),
                         TextInput::make('billing_city')->label(__('Localité')),

@@ -3,27 +3,23 @@
 namespace App\Notifications;
 
 use App\Models\Call;
-use App\Models\Company;
+use App\Notifications\Messages\RappeloMail;
 use App\Notifications\Messages\SmsMessage;
 use App\Support\PhoneNumber;
 use Illuminate\Notifications\Messages\MailMessage;
+use NotificationChannels\WebPush\WebPushMessage;
 
 /**
  * The caller could not be texted (landline, hidden or foreign number,
  * quota reached): the artisan has to call back.
  */
-class MissedCallNoSms extends CompanyNotification
+class MissedCallNoSms extends ArtisanNotification
 {
     public function __construct(public Call $call) {}
 
-    public function company(): Company
+    public function origin(): Call
     {
-        return $this->call->company;
-    }
-
-    protected function channels(object $notifiable): array
-    {
-        return $this->artisanChannels();
+        return $this->call;
     }
 
     private function summary(): string
@@ -35,14 +31,25 @@ class MissedCallNoSms extends CompanyNotification
 
     public function toSms(object $notifiable): SmsMessage
     {
-        return new SmsMessage($this->company(), 'artisan_missed_call_no_sms', __('Rappelo : :text', ['text' => $this->summary()]));
+        return $this->sms('artisan_missed_call_no_sms', __('Rappelo : :text', ['text' => $this->summary()]));
     }
 
     public function toMail(object $notifiable): MailMessage
     {
-        return (new MailMessage)
+        return (new RappeloMail)
+            ->tone('warning')
             ->subject(__('Appel manqué à rappeler'))
             ->line($this->summary())
             ->action(__('Ouvrir Rappelo'), route('app.leads'));
+    }
+
+    public function toWebPush(object $notifiable): WebPushMessage
+    {
+        return $this->pushMessage(
+            __('Appel manqué à rappeler'),
+            $this->summary(),
+            route('app.leads'),
+            "call-{$this->call->id}",
+        );
     }
 }

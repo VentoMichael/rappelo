@@ -8,18 +8,16 @@ use App\Enums\LeadStatus;
 use App\Jobs\RemindArtisanOfUrgentLead;
 use App\Models\Call;
 use App\Models\Company;
-use App\Models\Customer;
 use App\Models\Lead;
 use App\Notifications\ArtisanNewLead;
 use App\Notifications\LeadReceived;
-use App\Support\PhoneNumber;
 use App\Support\PhotoOptimizer;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 
 class CreateLead
 {
-    public function __construct(private PhotoOptimizer $photoOptimizer) {}
+    public function __construct(private PhotoOptimizer $photoOptimizer, private FindOrCreateCustomer $findOrCreateCustomer) {}
 
     /**
      * @param  array{name: string, phone: ?string, email: ?string, address: ?string, postcode: string, description: string, service_type_id: ?int, is_urgent: bool, triage_answers: array<string, string>}  $input
@@ -28,7 +26,7 @@ class CreateLead
     public function handle(Company $company, array $input, LeadSource $source, array $photos = [], ?Call $call = null): Lead
     {
         $lead = DB::transaction(function () use ($company, $input, $source, $photos, $call): Lead {
-            $customer = $this->findOrCreateCustomer($company, $input);
+            $customer = $this->findOrCreateCustomer->handle($company, [...$input, 'locale' => app()->getLocale()]);
 
             $lead = Lead::query()->create([
                 'company_id' => $company->id,
@@ -61,47 +59,5 @@ class CreateLead
         }
 
         return $lead;
-    }
-
-    /**
-     * Returning clients are recognised by phone, then by e-mail, so the artisan
-     * sees their history in one place.
-     *
-     * @param  array{name: string, phone: ?string, email: ?string, address: ?string, postcode: string}  $input
-     */
-    private function findOrCreateCustomer(Company $company, array $input): Customer
-    {
-        $phone = PhoneNumber::normalize($input['phone']);
-        $email = filled($input['email']) ? mb_strtolower($input['email']) : null;
-
-        $customer = Customer::query()
-            ->withoutGlobalScopes()
-            ->where('company_id', $company->id)
-            ->where(function ($query) use ($phone, $email): void {
-                $query->when($phone, fn ($query) => $query->orWhere('phone', $phone))
-                    ->when($email, fn ($query) => $query->orWhere('email', $email));
-            })
-            ->first();
-
-        $attributes = array_filter([
-            'name' => $input['name'],
-            'phone' => $phone,
-            'email' => $email,
-            'address' => $input['address'],
-            'postcode' => $input['postcode'],
-            'locale' => app()->getLocale(),
-        ]);
-
-        if ($customer === null) {
-            return Customer::query()->create([
-                'company_id' => $company->id,
-                'first_seen_at' => now(),
-                ...$attributes,
-            ]);
-        }
-
-        $customer->update($attributes);
-
-        return $customer;
     }
 }
