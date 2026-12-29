@@ -162,13 +162,21 @@ class Lead extends Model
     }
 
     /**
+     * Whether the client can still move, cancel or note down their appointment.
+     */
+    public function hasUpcomingAppointment(): bool
+    {
+        return $this->status === LeadStatus::Confirmed && $this->appointment?->starts_at->isFuture() === true;
+    }
+
+    /**
      * Whether the client can ask for other times: before the appointment, or
      * when none of the proposed times is left.
      */
     public function canBeRescheduled(): bool
     {
         return match ($this->status) {
-            LeadStatus::Confirmed => $this->appointment?->starts_at->isFuture() === true,
+            LeadStatus::Confirmed => $this->hasUpcomingAppointment(),
             LeadStatus::SlotsProposed => ! $this->hasFreeSlot(),
             default => false,
         };

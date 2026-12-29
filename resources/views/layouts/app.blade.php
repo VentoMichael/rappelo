@@ -30,6 +30,16 @@
             </flux:callout>
         @endif
 
+        @if ($company?->isOperational() && ! request()->routeIs('app.start') && ! $company->hasVerifiedPhone() && ($company->verified_phone === null || \App\Support\PhoneNumber::isBelgianMobile($company->phone)))
+            <flux:callout variant="warning" icon="device-phone-mobile" class="mx-auto mb-6 max-w-4xl">
+                <flux:callout.heading>{{ $company->verified_phone === null ? __('Confirmez votre GSM pour activer les SMS') : __('Confirmez votre nouveau GSM') }}</flux:callout.heading>
+                <flux:callout.text>
+                    {{ $company->verified_phone === null ? __('En attendant, vos clients ne reçoivent aucun SMS et vos demandes arrivent par e-mail.') : __('En attendant, vos demandes arrivent par e-mail, pas par SMS.') }}
+                    <flux:callout.link :href="route('app.start')" wire:navigate>{{ __('Recevoir le code') }}</flux:callout.link>
+                </flux:callout.text>
+            </flux:callout>
+        @endif
+
         {{ $slot }}
     </flux:main>
 </x-layouts::app.sidebar>

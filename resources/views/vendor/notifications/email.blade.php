@@ -20,9 +20,13 @@
 {{ $line }}
 
 @endforeach
-@if (! empty($highlight))
+@if (! empty($highlight) || ! empty($dialCode))
 <x-mail::highlight :$tone>
-@foreach ($highlight as $line)
+@isset($dialCode)
+{!! strtr(e($dialCode), ['*' => '&#42;', '#' => '&#35;']) !!}
+
+@endisset
+@foreach ($highlight ?? [] as $line)
 {{ $line }}
 
 @endforeach

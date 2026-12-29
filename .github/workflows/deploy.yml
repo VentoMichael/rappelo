@@ -1,0 +1,59 @@
+name: Mettre Rappelo en ligne
+# Part tout seul quand les tests du push sur main sont verts, ou a la main (Run workflow).
+on:
+  workflow_run:
+    workflows: [tests]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: deploiement
+  cancel-in-progress: false
+jobs:
+  deploiement:
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' &&
+       github.event.workflow_run.event == 'push' &&
+       github.event.workflow_run.head_repository.full_name == github.repository)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          extensions: bcmath, exif, gd, gmp, intl, pcntl, zip, sqlite3
+          tools: composer:v2
+          coverage: none
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Construire
+        run: |
+          composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader
+          npm ci
+          npm run build
+          test -s public/build/manifest.json
+      - name: Envoyer et publier
+        env:
+          ACCES: ${{ secrets.VPS_ACCES }}
+          VPS: 45.147.99.248
+        run: |
+          [ -n "$ACCES" ] || { echo "::error::Le secret VPS_ACCES manque dans GitHub."; exit 1; }
+          umask 077
+          mkdir -p ~/.ssh
+          printf '%s' "$ACCES" | tr -d '[:space:]' | base64 -d > ~/.ssh/acces
+          echo "$VPS $(head -n1 ~/.ssh/acces)" > ~/.ssh/known_hosts
+          tail -n +2 ~/.ssh/acces > ~/.ssh/cle
+          SSH="ssh -i $HOME/.ssh/cle -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes"
+          rsync -rltz --delete-delay --chmod=D755,Fu=rwX,Fgo=rX \
+            --exclude=/.git --exclude=/.github --exclude=/node_modules --exclude=/tests --exclude=/serveur \
+            --exclude=/docker --exclude='/.env*' --exclude=/storage --exclude='/database/*.sqlite*' --exclude='/bootstrap/cache/*.php' \
+            -e "$SSH" ./ rappelo@$VPS:./
+          $SSH rappelo@$VPS publier

@@ -5,7 +5,9 @@ namespace App\Providers;
 use App\Http\Middleware\EnsureCompanyIsOperational;
 use App\Http\Middleware\EnsureUserHasCompany;
 use App\Models\Company;
+use App\Models\User;
 use App\Notifications\Channels\SmsChannel;
+use App\Notifications\TaskFailed;
 use App\Services\Billing\BillingProvider;
 use App\Services\Billing\StripeBillingProvider;
 use App\Services\Peppol\BillitPeppolGateway;
@@ -23,11 +25,14 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Foundation\DevCommands;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Markdown;
+use Illuminate\Queue\Events\JobFailed;
 use Illuminate\Session\Middleware\AuthenticateSession;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Date;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Notification;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
 use Illuminate\Validation\Rules\Password;
@@ -79,6 +84,13 @@ class AppServiceProvider extends ServiceProvider
             EnsureUserHasCompany::class,
             EnsureCompanyIsOperational::class,
         ]);
+
+        // A message that never left must not wait until someone opens the admin.
+        Queue::failing(function (JobFailed $event): void {
+            if ($this->app->isProduction() && Cache::add('rappelo-task-failed', true, now()->addHour())) {
+                rescue(fn () => Notification::send(User::query()->where('is_admin', true)->get(), new TaskFailed(class_basename($event->job->resolveName()))));
+            }
+        });
 
         // Like real SMS, real e-mails sent from a development machine only reach the developer.
         if ($this->app->isLocal() && filled(config('rappelo.test.email')) && ! in_array(config('mail.default'), ['log', 'array'], true)) {

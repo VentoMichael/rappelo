@@ -3,6 +3,7 @@
 use App\Actions\Leads\CancelAppointment;
 use App\Enums\AppointmentStatus;
 use App\Models\Appointment;
+use App\Support\ClockTime;
 use Carbon\CarbonImmutable;
 use Flux\Flux;
 use Illuminate\Support\Collection;
@@ -92,8 +93,8 @@ new #[Title('Agenda')] class extends Component {
                 ])>
                     <a href="{{ route('app.leads.show', $appointment->lead) }}" wire:navigate class="flex gap-4 rounded-t-2xl p-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 sm:p-5">
                         <div class="w-16 shrink-0 border-e border-zinc-100 pe-3 dark:border-zinc-800">
-                            <p class="text-lg font-semibold tabular-nums text-zinc-900 dark:text-white">{{ $appointment->starts_at->format('G\hi') }}</p>
-                            <p class="text-sm tabular-nums text-zinc-500 dark:text-zinc-400">{{ $appointment->ends_at->format('G\hi') }}</p>
+                            <p class="text-lg font-semibold tabular-nums text-zinc-900 dark:text-white">{{ ClockTime::format($appointment->starts_at) }}</p>
+                            <p class="text-sm tabular-nums text-zinc-500 dark:text-zinc-400">{{ ClockTime::format($appointment->ends_at) }}</p>
                         </div>
                         <div class="min-w-0 flex-1">
                             <p class="truncate font-semibold text-zinc-900 dark:text-white">{{ $customer->name }}</p>

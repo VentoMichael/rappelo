@@ -23,6 +23,8 @@ class CompanyFactory extends Factory
             'name' => $name = fake()->company(),
             'slug' => Str::slug($name).'-'.Str::lower(Str::random(4)),
             'phone' => '+32470'.fake()->numerify('######'),
+            'verified_phone' => fn (array $attributes): string => $attributes['phone'],
+            'setup_completed_at' => now(),
             'email' => fake()->unique()->safeEmail(),
             'twilio_number' => null,
             'accepts_urgent' => true,
@@ -32,6 +34,17 @@ class CompanyFactory extends Factory
             'sms_used_this_month' => 0,
             'sms_daily_cap' => 30,
         ];
+    }
+
+    /**
+     * Just signed up: the phone is not confirmed and nothing is set up yet.
+     */
+    public function newlyRegistered(): static
+    {
+        return $this->state(fn (array $attributes) => [
+            'verified_phone' => null,
+            'setup_completed_at' => null,
+        ]);
     }
 
     public function suspended(): static

@@ -171,6 +171,7 @@ new #[Title('Réglages')] class extends Component {
             }
         });
 
+        $this->dispatch('settings-saved');
         Flux::toast(variant: 'success', text: __('Réglages enregistrés.'));
     }
 
@@ -191,10 +192,17 @@ new #[Title('Réglages')] class extends Component {
 <div class="mx-auto w-full max-w-3xl space-y-6">
     <x-page-header :title="__('Réglages')" :subtitle="__('Ce que vos clients voient, et comment Rappelo vous prévient.')" />
 
-    <form wire:submit="save" class="space-y-6">
+    <form
+        wire:submit="save"
+        novalidate
+        x-data="{ hasChanges: false }"
+        x-on:input.capture="hasChanges = true"
+        x-on:change.capture="hasChanges = true"
+        x-on:settings-saved.window="hasChanges = false"
+        class="space-y-3"
+    >
         {{-- Company --}}
-        <x-card aria-labelledby="settings-company" class="space-y-5">
-            <x-section-title id="settings-company" :title="__('Votre entreprise')" :subtitle="__('Ces informations apparaissent sur votre formulaire et dans les messages à vos clients.')" />
+        <x-fold-card id="settings-company" icon="building-storefront" :title="__('Votre entreprise')" :subtitle="__('Ces informations apparaissent sur votre formulaire et dans les messages à vos clients.')" class="space-y-5">
             <flux:input wire:model="name" :label="__('Nom affiché aux clients')" required />
             <div class="grid gap-5 sm:grid-cols-2">
                 <flux:input wire:model="phone" type="tel" inputmode="tel" :label="__('Votre GSM')" :description="__('Affiché pour les urgences.')" required />
@@ -213,11 +221,10 @@ new #[Title('Réglages')] class extends Component {
                     <flux:select.option :value="$code">{{ $language }}</flux:select.option>
                 @endforeach
             </flux:select>
-        </x-card>
+        </x-fold-card>
 
         {{-- Opening hours --}}
-        <x-card aria-labelledby="settings-hours">
-            <x-section-title id="settings-hours" :title="__('Horaires')" :subtitle="__('Ils servent à annoncer au client quand vous répondrez, et à suggérer des créneaux.')" />
+        <x-fold-card id="settings-hours" icon="clock" :title="__('Horaires')" :subtitle="__('Ils servent à annoncer au client quand vous répondrez, et à suggérer des créneaux.')">
 
             <ul class="mt-4 divide-y divide-zinc-100 dark:divide-zinc-800">
                 @foreach (array_keys(\App\Models\AvailabilityRule::WEEKDAYS) as $weekday)
@@ -230,11 +237,12 @@ new #[Title('Réglages')] class extends Component {
                         </div>
                         <div class="mt-2 flex-1 sm:mt-0">
                             @if ($isOpen)
-                                <div class="grid grid-cols-[1fr_auto_1fr] items-center gap-2 sm:max-w-xs">
+                                <div class="grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-center gap-2 sm:max-w-xs">
                                     <flux:input type="time" wire:model="hours.{{ $weekday }}.start" :aria-label="__(':day, début', ['day' => $dayName])" class="tabular-nums" />
                                     <span class="text-sm text-zinc-500" aria-hidden="true">{{ __('à') }}</span>
                                     <flux:input type="time" wire:model="hours.{{ $weekday }}.end" :aria-label="__(':day, fin', ['day' => $dayName])" class="tabular-nums" />
                                 </div>
+                                <flux:error name="hours.{{ $weekday }}.start" />
                                 <flux:error name="hours.{{ $weekday }}.end" />
                             @else
                                 <p class="text-sm text-zinc-500 dark:text-zinc-400">{{ __('Fermé') }}</p>
@@ -243,24 +251,23 @@ new #[Title('Réglages')] class extends Component {
                     </li>
                 @endforeach
             </ul>
-        </x-card>
+        </x-fold-card>
 
         {{-- Service area --}}
-        <x-card aria-labelledby="settings-zone" class="space-y-5">
-            <x-section-title id="settings-zone" :title="__('Zone d\'intervention')" :subtitle="__('Les demandes hors zone sont signalées. Laissez vide pour ne rien filtrer.')" />
+        <x-fold-card id="settings-zone" icon="map-pin" :title="__('Zone d\'intervention')" :subtitle="__('Les demandes hors zone sont signalées. Laissez vide pour ne rien filtrer.')" class="space-y-5">
             <flux:input wire:model="postcodes" inputmode="numeric" :label="__('Codes postaux')" placeholder="4000, 4020, 4100" :description="__('Séparés par des virgules.')" />
-        </x-card>
+        </x-fold-card>
 
         {{-- Service types --}}
-        <x-card aria-labelledby="settings-services" class="space-y-4">
-            <x-section-title id="settings-services" :title="__('Types d\'intervention')" :subtitle="__('Ce que le client peut choisir sur votre formulaire, et les questions oui/non que vous lui posez pour savoir à quoi vous attendre.')" />
+        <x-fold-card id="settings-services" icon="wrench-screwdriver" :title="__('Types d\'intervention')" :subtitle="__('Ce que le client peut choisir sur votre formulaire, et les questions oui/non que vous lui posez pour savoir à quoi vous attendre.')" class="space-y-4">
 
             <div class="space-y-3">
                 @forelse ($serviceTypes as $index => $serviceType)
                     @php($questionCount = count(array_filter(array_map('trim', explode("\n", (string) $serviceType['questions'])))))
                     <div
                         wire:key="service-type-{{ $serviceType['id'] ?? 'new-'.$index }}"
-                        x-data="{ open: @js($serviceType['id'] === null || $errors->has('serviceTypes.'.$index.'.*')) }"
+                        x-data="{ open: @js($serviceType['id'] === null) }"
+                        x-on:reveal-error="open = true"
                         class="rounded-xl border border-zinc-200 dark:border-zinc-700"
                     >
                         <button
@@ -314,23 +321,21 @@ new #[Title('Réglages')] class extends Component {
                 @endforelse
             </div>
 
-            <flux:button icon="plus" wire:click="addServiceType" class="w-full border-dashed!">{{ __('Ajouter un type d\'intervention') }}</flux:button>
-        </x-card>
+            <flux:button icon="plus" wire:click="addServiceType" x-on:click="hasChanges = true" class="w-full border-dashed!">{{ __('Ajouter un type d\'intervention') }}</flux:button>
+        </x-fold-card>
 
         {{-- Urgencies and notifications --}}
-        <x-card aria-labelledby="settings-notify" class="space-y-5">
-            <x-section-title id="settings-notify" :title="__('Urgences et notifications')" :subtitle="__('Comment Rappelo vous prévient d\'une nouvelle demande.')" />
+        <x-fold-card id="settings-notify" icon="bell" :title="__('Urgences et notifications')" :subtitle="__('Comment Rappelo vous prévient d\'une nouvelle demande.')" class="space-y-5">
             <flux:switch wire:model="acceptsUrgent" :label="__('J\'accepte les demandes urgentes')" :description="__('Sinon, le formulaire indique clairement que vous ne faites pas d\'urgences.')" />
             <flux:separator variant="subtle" />
             <flux:switch wire:model="notifyViaSms" :label="__('Me prévenir par SMS')" />
             <flux:switch wire:model="notifyViaMail" :label="__('Me prévenir par e-mail')" />
             <flux:separator variant="subtle" />
             <x-push-notifications wire:ignore />
-        </x-card>
+        </x-fold-card>
 
         {{-- What callers receive --}}
-        <x-card aria-labelledby="settings-messages" class="space-y-6">
-            <x-section-title id="settings-messages" :title="__('Quand vous ne décrochez pas')" :subtitle="__('Le message que l\'appelant entend, puis le SMS qu\'il reçoit avec le lien vers votre formulaire.')" />
+        <x-fold-card id="settings-messages" icon="phone-x-mark" :title="__('Quand vous ne décrochez pas')" :subtitle="__('Le message que l\'appelant entend, puis le SMS qu\'il reçoit avec le lien vers votre formulaire.')" class="space-y-6">
 
             <flux:textarea wire:model="voiceMessage" rows="3" :label="__('Message vocal')"
                            :placeholder="__('Bonjour, vous êtes bien chez :name. Je suis sur chantier…', ['name' => $name])"
@@ -347,34 +352,36 @@ new #[Title('Réglages')] class extends Component {
                     </p>
                 </div>
             </div>
-        </x-card>
+        </x-fold-card>
 
         {{-- Billing details --}}
-        <x-card aria-labelledby="settings-billing" class="space-y-5">
-            <x-section-title id="settings-billing" :title="__('Facturation')" :subtitle="__('Vos factures Rappelo vous sont envoyées par Peppol, comme l\'exige la loi belge. Indiquez votre numéro de TVA.')" />
+        <x-fold-card id="settings-billing" icon="document-text" :title="__('Facturation')" :subtitle="__('Vos factures Rappelo vous sont envoyées par Peppol, comme l\'exige la loi belge. Indiquez votre numéro de TVA.')" class="space-y-5">
             <flux:input wire:model="vatNumber" :label="__('N° de TVA')" placeholder="BE0123456789" />
             <flux:input wire:model="billingAddress" :label="__('Adresse')" />
             <div class="grid gap-5 sm:grid-cols-[10rem_1fr]">
                 <flux:input wire:model="billingPostcode" inputmode="numeric" :label="__('Code postal')" />
                 <flux:input wire:model="billingCity" :label="__('Localité')" />
             </div>
-        </x-card>
+        </x-fold-card>
 
         {{-- Website embedding (advanced) --}}
-        <x-card aria-labelledby="settings-embed" class="space-y-5">
-            <x-section-title id="settings-embed" :title="__('Sites autorisés pour l\'iframe')" :subtitle="__('Seulement si votre formulaire est intégré à votre site. Laissez vide pour autoriser tous les sites.')" />
+        <x-fold-card id="settings-embed" icon="globe-alt" :title="__('Sites autorisés pour l\'iframe')" :subtitle="__('Seulement si votre formulaire est intégré à votre site. Laissez vide pour autoriser tous les sites.')" class="space-y-5">
             <flux:input wire:model="embedDomains" placeholder="www.plomberie-dupont.be" :aria-label="__('Sites autorisés pour l\'iframe')" />
-        </x-card>
+            <flux:error name="embedDomains" />
+        </x-fold-card>
 
-        {{-- Save: in normal flow at the end, never over the fields --}}
-        <div class="space-y-3">
-            @if ($errors->isNotEmpty())
-                <flux:callout variant="danger" icon="exclamation-triangle">
-                    <flux:callout.text>{{ __('Certains champs sont à corriger : ils sont indiqués en rouge plus haut.') }}</flux:callout.text>
-                </flux:callout>
-            @endif
-            <div class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end">
-                <p wire:dirty class="flex items-center gap-1.5 text-sm text-amber-700 dark:text-amber-400">
+        {{-- Save: at the end of the page, and above the tab bar as soon as something changes --}}
+        @if ($errors->isNotEmpty())
+            <flux:callout variant="danger" icon="exclamation-triangle">
+                <flux:callout.text>{{ __('Certains champs sont à corriger : ils sont indiqués en rouge plus haut.') }}</flux:callout.text>
+            </flux:callout>
+        @endif
+        <div class="z-20 pt-3" x-bind:class="hasChanges && 'sticky bottom-[calc(4.75rem+env(safe-area-inset-bottom))] lg:bottom-4'">
+            <div
+                class="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-end"
+                x-bind:class="hasChanges && 'rounded-2xl border border-zinc-200 bg-white p-3 shadow-lg dark:border-zinc-700 dark:bg-zinc-900'"
+            >
+                <p x-show="hasChanges" x-cloak role="status" class="flex items-center gap-1.5 text-sm font-medium text-amber-800 sm:me-auto sm:ps-2 dark:text-amber-300">
                     <flux:icon.information-circle variant="micro" />{{ __('Modifications non enregistrées') }}
                 </p>
                 <flux:button type="submit" variant="primary" icon="check" class="h-12! w-full text-base! sm:w-auto sm:px-8!">{{ __('Enregistrer les réglages') }}</flux:button>

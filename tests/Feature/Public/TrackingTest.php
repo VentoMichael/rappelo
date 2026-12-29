@@ -4,10 +4,12 @@ use App\Enums\AppointmentStatus;
 use App\Enums\LeadStatus;
 use App\Models\Appointment;
 use App\Models\Company;
+use App\Models\Customer;
 use App\Models\Lead;
 use App\Models\SlotProposal;
 use App\Notifications\AppointmentBooked;
 use App\Notifications\AppointmentConfirmed;
+use App\Notifications\CustomerCancelled;
 use App\Notifications\RescheduleRequested;
 use Illuminate\Support\Facades\Notification;
 
@@ -182,4 +184,63 @@ test('nothing is booked while the artisan\'s service is paused, since nobody wou
         ->assertSee('Ce service est en pause');
 
     expect(Appointment::query()->count())->toBe(0);
+});
+
+test('the client cancels the appointment: the time is free again and the artisan is told', function () {
+    Notification::fake();
+    $appointment = Appointment::factory()->create();
+    $lead = $appointment->lead;
+
+    $this->post(route('tracking.cancel', $lead->public_token))
+        ->assertRedirect(route('tracking.show', ['token' => $lead->public_token, 'info' => 'annulation']));
+
+    expect($appointment->fresh()->status)->toBe(AppointmentStatus::Cancelled)
+        ->and($lead->fresh()->status)->toBe(LeadStatus::Cancelled)
+        ->and($lead->company->isBooked($appointment->starts_at, $appointment->ends_at, except: Lead::factory()->for($lead->company)->create()))->toBeFalse();
+    Notification::assertSentTo($lead->company, CustomerCancelled::class);
+    $this->get(route('tracking.show', $lead->public_token))->assertOk()->assertSee('Demande annulée')->assertDontSee('Annuler le rendez-vous');
+});
+
+test('cancelling twice tells the artisan only once', function () {
+    Notification::fake();
+    $lead = Appointment::factory()->create()->lead;
+
+    foreach (range(1, 2) as $tap) {
+        $this->post(route('tracking.cancel', $lead->public_token))->assertRedirect();
+    }
+
+    Notification::assertSentToTimes($lead->company, CustomerCancelled::class, 1);
+});
+
+test('a past appointment can be neither cancelled nor added to the calendar', function () {
+    Notification::fake();
+    $appointment = Appointment::factory()->create(['starts_at' => now()->subDay(), 'ends_at' => now()->subDay()->addHour()]);
+
+    $this->post(route('tracking.cancel', $appointment->lead->public_token))->assertRedirect();
+    $this->get(route('tracking.calendar', $appointment->lead->public_token))->assertNotFound();
+
+    expect($appointment->fresh()->status)->toBe(AppointmentStatus::Confirmed);
+    Notification::assertNothingSent();
+});
+
+test('the client adds the appointment to their calendar', function () {
+    $this->travelTo('2026-07-01 12:00:00');
+    $company = Company::factory()->create(['name' => 'Dupont, Fils; Plomberie et chauffage de la région liégeoise']);
+    $customer = Customer::factory()->for($company)->create(['address' => 'Rue de la Station 12, Seraing', 'postcode' => '4100']);
+    $lead = Lead::factory()->for($company)->for($customer)->create(['status' => LeadStatus::Confirmed]);
+    Appointment::factory()->for($lead)->create(['starts_at' => '2026-07-03 10:00:00', 'ends_at' => '2026-07-03 11:30:00']);
+
+    $response = $this->get(route('tracking.calendar', $lead->public_token))
+        ->assertOk()
+        ->assertHeader('Content-Type', 'text/calendar; charset=utf-8');
+
+    $lines = explode("\r\n", $response->getContent());
+    $unfolded = str_replace("\r\n ", '', $response->getContent());
+
+    expect(max(array_map(strlen(...), $lines)))->toBeLessThanOrEqual(75)
+        ->and($unfolded)
+        ->toContain("DTSTART:20260703T080000Z\r\nDTEND:20260703T093000Z")
+        ->toContain('SUMMARY:Dupont\\, Fils\\; Plomberie et chauffage de la région liégeoise')
+        ->toContain('LOCATION:Rue de la Station 12\\, Seraing\\, 4100')
+        ->toContain($lead->trackingUrl());
 });

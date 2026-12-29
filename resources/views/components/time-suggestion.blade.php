@@ -17,7 +17,7 @@
 >
     <span>
         <span class="block text-xs text-zinc-500 dark:text-zinc-400">{{ ucfirst($time->translatedFormat('D j M')) }}</span>
-        <span class="block font-semibold tabular-nums">{{ $time->format('G\hi') }}</span>
+        <span class="block font-semibold tabular-nums">{{ \App\Support\ClockTime::format($time) }}</span>
     </span>
     @if ($chosen)
         <flux:icon.check-circle variant="solid" class="size-5 text-brand-600" />

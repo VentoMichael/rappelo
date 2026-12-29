@@ -30,6 +30,15 @@
         <env name="RAPPELO_PEPPOL_DRIVER" value="log"/>
         <env name="RAPPELO_SMS_DRIVER" value="log"/>
         <env name="RAPPELO_TESTS_PER_HOUR" value="10"/>
+        <env name="STRIPE_KEY" value=""/>
+        <env name="STRIPE_SECRET" value=""/>
+        <env name="STRIPE_WEBHOOK_SECRET" value=""/>
+        <env name="STRIPE_PRODUCT" value=""/>
+        <env name="STRIPE_PRICE" value=""/>
+        <env name="STRIPE_TAX_RATE" value=""/>
+        <env name="TWILIO_ACCOUNT_SID" value=""/>
+        <env name="TWILIO_AUTH_TOKEN" value=""/>
+        <env name="RAPPELO_SMS_FROM" value="Rappelo"/>
         <env name="VAPID_PUBLIC_KEY" value=""/>
         <env name="VAPID_PRIVATE_KEY" value=""/>
         <env name="DB_URL" value=""/>

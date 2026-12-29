@@ -4,6 +4,7 @@ namespace App\Models;
 
 use App\Enums\AppointmentStatus;
 use App\Models\Concerns\BelongsToCompany;
+use App\Support\ClockTime;
 use Database\Factories\AppointmentFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -65,7 +66,7 @@ class Appointment extends Model
     {
         return __(':day à :time', [
             'day' => ucfirst($this->starts_at->translatedFormat('l j F')),
-            'time' => $this->starts_at->format('G\hi'),
+            'time' => ClockTime::format($this->starts_at),
         ]);
     }
 }

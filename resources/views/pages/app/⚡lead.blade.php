@@ -6,6 +6,7 @@ use App\Actions\Leads\ProposeSlots;
 use App\Enums\AppointmentStatus;
 use App\Enums\LeadStatus;
 use App\Models\Lead;
+use App\Support\ClockTime;
 use App\Support\PhoneNumber;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
@@ -231,7 +232,7 @@ new #[Title('Demande')] class extends Component {
             return null;
         }
 
-        return __(':day à :time', ['day' => ucfirst($slot->translatedFormat('l j F')), 'time' => $slot->format('G\hi')]);
+        return __(':day à :time', ['day' => ucfirst($slot->translatedFormat('l j F')), 'time' => ClockTime::format($slot)]);
     }
 
     /**
@@ -349,7 +350,7 @@ new #[Title('Demande')] class extends Component {
                 @endif
                 <flux:badge :color="$lead->status->color()">{{ $lead->status->label() }}</flux:badge>
                 <span class="text-sm text-zinc-500 dark:text-zinc-400">
-                    {{ __('Reçue le :date', ['date' => __(':day à :time', ['day' => $lead->created_at->translatedFormat('l j F'), 'time' => $lead->created_at->format('G\hi')])]) }}
+                    {{ __('Reçue le :date', ['date' => __(':day à :time', ['day' => $lead->created_at->translatedFormat('l j F'), 'time' => ClockTime::format($lead->created_at)])]) }}
                     · {{ $lead->source->label() }}
                 </span>
             </div>
@@ -709,7 +710,7 @@ new #[Title('Demande')] class extends Component {
                                 @endif
                                 @if ($event['at'])
                                     <time datetime="{{ $event['at']->toIso8601String() }}" class="text-xs tabular-nums text-zinc-500">
-                                        {{ ucfirst($event['at']->translatedFormat('D j M')) }} · {{ $event['at']->format('G\hi') }}
+                                        {{ ucfirst($event['at']->translatedFormat('D j M')) }} · {{ ClockTime::format($event['at']) }}
                                     </time>
                                 @endif
                             </div>

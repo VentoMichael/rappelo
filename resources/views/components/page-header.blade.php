@@ -11,7 +11,7 @@
 --}}
 <header {{ $attributes->class('flex flex-col gap-3') }}>
     @if ($back)
-        <a href="{{ $back }}" wire:navigate class="inline-flex w-fit items-center gap-1 rounded-md text-sm font-medium text-zinc-500 hover:text-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:text-zinc-400 dark:hover:text-white">
+        <a href="{{ $back }}" wire:navigate class="-my-2.5 inline-flex min-h-11 w-fit items-center gap-1 rounded-md text-sm font-medium text-zinc-500 hover:text-zinc-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:text-zinc-400 dark:hover:text-white">
             <flux:icon.chevron-left variant="micro" />
             {{ $backLabel ?? __('Retour') }}
         </a>

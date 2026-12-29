@@ -23,6 +23,7 @@ test('new users can register with their company on a free trial', function () {
         'email' => 'test@example.com',
         'password' => 'password',
         'password_confirmation' => 'password',
+        'terms' => '1',
     ]);
 
     $response->assertSessionHasNoErrors()
@@ -35,22 +36,39 @@ test('new users can register with their company on a free trial', function () {
         ->and($company->slug)->toBe('plomberie-doe')
         ->and($company->phone)->toBe('+32470123456')
         ->and($company->status)->toBe(CompanyStatus::Trialing)
+        ->and($company->terms_accepted_at)->not->toBeNull()
+        ->and($company->canSendMessages())->toBeFalse()
         ->and($company->serviceTypes()->pluck('label'))->toContain('Fuite d\'eau');
 });
 
-test('registration requires a valid phone number', function () {
+test('registration requires accepting the terms', function () {
     $this->post(route('register.store'), [
         'name' => 'John Doe',
         'company_name' => 'Plomberie Doe',
         'trade' => 'plombier',
-        'phone' => 'abc',
+        'phone' => '0470 12 34 56',
         'email' => 'test@example.com',
         'password' => 'password',
         'password_confirmation' => 'password',
-    ])->assertSessionHasErrors('phone');
+    ])->assertSessionHasErrors('terms');
 
     $this->assertGuest();
 });
+
+test('registration requires a Belgian mobile, the only phone that can receive the code', function (string $phone) {
+    $this->post(route('register.store'), [
+        'name' => 'John Doe',
+        'company_name' => 'Plomberie Doe',
+        'trade' => 'plombier',
+        'phone' => $phone,
+        'email' => 'test@example.com',
+        'password' => 'password',
+        'password_confirmation' => 'password',
+        'terms' => '1',
+    ])->assertSessionHasErrors('phone');
+
+    $this->assertGuest();
+})->with(['abc', '04 234 56 78', '+33 6 12 34 56 78']);
 
 test('accounts cannot be opened in bulk from one connection', function () {
     foreach (range(1, 6) as $number) {
@@ -62,6 +80,7 @@ test('accounts cannot be opened in bulk from one connection', function () {
             'email' => "test{$number}@example.com",
             'password' => 'password',
             'password_confirmation' => 'password',
+            'terms' => '1',
         ]);
         auth()->logout();
     }

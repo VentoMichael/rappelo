@@ -57,7 +57,10 @@
                     </div>
                 </main>
 
-                <p class="pb-2 text-center text-xs text-zinc-500 dark:text-zinc-400">© {{ date('Y') }} Rappelo · {{ __('Fait en Belgique') }}</p>
+                <div class="space-y-1 pb-2 text-center text-xs text-zinc-500 dark:text-zinc-400">
+                    <x-legal-links />
+                    <p>© {{ date('Y') }} Rappelo · {{ __('Fait en Belgique') }}</p>
+                </div>
             </div>
         </div>
 

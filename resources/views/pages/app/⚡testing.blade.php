@@ -171,7 +171,7 @@ new #[Title('Tester Rappelo')] class extends Component {
     {
         return match ($message->status) {
             MessageStatus::Sent => null,
-            MessageStatus::Blocked => __('Non envoyé : limite de SMS du jour ou du mois atteinte, ou envoi de SMS désactivé.'),
+            MessageStatus::Blocked => $this->company->verified_phone === null ? __('Non envoyé : confirmez d\'abord votre GSM dans « Mise en route ».') : __('Non envoyé : limite de SMS du jour ou du mois atteinte, ou envoi de SMS désactivé.'),
             MessageStatus::Failed => app()->isProduction() || blank($message->error)
                 ? __('Non envoyé. Vérifiez le numéro ou l\'adresse, puis réessayez.')
                 : $message->error,
@@ -269,7 +269,7 @@ new #[Title('Tester Rappelo')] class extends Component {
         </flux:callout>
     @endunless
 
-    <div class="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
+    <div class="grid grid-cols-[minmax(0,1fr)] items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,26rem)]">
         <div class="space-y-6">
             <x-card aria-labelledby="testing-device" class="space-y-4">
                 <x-section-title id="testing-device" :title="__('1. Activez les notifications')" />
@@ -279,7 +279,7 @@ new #[Title('Tester Rappelo')] class extends Component {
             <x-card aria-labelledby="testing-call" class="space-y-4">
                 <x-section-title id="testing-call" :title="__('2. Faites un faux appel manqué')" :subtitle="__('Comme si un client appelait et que vous ne décrochiez pas. Ouvrez ensuite le lien du SMS pour remplir le formulaire.')" />
                 <form wire:submit="simulateMissedCall" class="space-y-4">
-                    <flux:radio.group wire:model.live="caller" :label="__('Le client appelle depuis')" variant="segmented" class="max-sm:w-full">
+                    <flux:radio.group wire:model.live="caller" :label="__('Le client appelle depuis')" variant="segmented" class="max-sm:h-auto! max-sm:w-full max-[24rem]:flex-wrap">
                         <flux:radio value="mobile" :label="__('Un GSM')" />
                         <flux:radio value="landline" :label="__('Un fixe')" />
                         <flux:radio value="hidden" :label="__('Numéro masqué')" />
@@ -295,7 +295,7 @@ new #[Title('Tester Rappelo')] class extends Component {
 
             <x-card aria-labelledby="testing-lead" class="space-y-4">
                 <x-section-title id="testing-lead" :title="__('3. Envoyez une fausse demande')" :subtitle="__('Elle arrive dans vos demandes avec la mention « Essai ». Vous pouvez y répondre jusqu\'au rendez-vous.')" />
-                <flux:radio.group wire:model.live="clientChannel" :label="__('Le client est prévenu par')" variant="segmented" class="max-sm:w-full">
+                <flux:radio.group wire:model.live="clientChannel" :label="__('Le client est prévenu par')" variant="segmented" class="max-sm:h-auto! max-sm:w-full max-[24rem]:flex-wrap">
                     <flux:radio value="sms" label="SMS" />
                     <flux:radio value="mail" :label="__('E-mail')" />
                 </flux:radio.group>
@@ -307,7 +307,7 @@ new #[Title('Tester Rappelo')] class extends Component {
                     @if ($this->company->accepts_urgent)
                         <flux:button variant="danger" icon="bolt" wire:click="sendTestLead(true)" class="h-12!">{{ __('Demande urgente') }}</flux:button>
                     @endif
-                    <flux:button icon="arrow-top-right-on-square" :href="$this->company->publicUrl()" target="_blank" rel="noopener" class="h-12!">{{ __('Remplir le formulaire moi-même') }}</flux:button>
+                    <flux:button icon="arrow-top-right-on-square" :href="$this->company->publicUrl()" target="_blank" rel="noopener" class="h-12! max-sm:whitespace-normal!">{{ __('Remplir le formulaire moi-même') }}</flux:button>
                 </div>
 
                 @if ($this->latestLead)

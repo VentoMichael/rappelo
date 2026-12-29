@@ -8,6 +8,7 @@ use App\Enums\LeadSource;
 use App\Enums\LeadStatus;
 use App\Enums\MessageStatus;
 use App\Services\Peppol\UblInvoice;
+use App\Support\ClockTime;
 use App\Support\Locales;
 use App\Support\PhoneNumber;
 use App\Support\TradeTemplates;
@@ -16,6 +17,7 @@ use Carbon\CarbonInterface;
 use Database\Factories\CompanyFactory;
 use Illuminate\Contracts\Translation\HasLocalePreference;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
+use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -32,6 +34,7 @@ use NotificationChannels\WebPush\PushSubscription;
  * @property string $slug
  * @property string|null $trade
  * @property string $phone
+ * @property string|null $verified_phone
  * @property string $email
  * @property string $locale
  * @property string|null $vat_number
@@ -50,6 +53,8 @@ use NotificationChannels\WebPush\PushSubscription;
  * @property Carbon|null $suspended_at
  * @property Carbon|null $cancelled_at
  * @property Carbon|null $data_purged_at
+ * @property Carbon|null $setup_completed_at
+ * @property Carbon|null $terms_accepted_at
  * @property string|null $missed_call_sms
  * @property string|null $stripe_id
  * @property int $sms_quota
@@ -63,6 +68,7 @@ use NotificationChannels\WebPush\PushSubscription;
     'grace_ends_at', 'suspended_at', 'sms_quota', 'sms_used_this_month', 'sms_daily_cap',
     'allowed_embed_domains', 'cancelled_at', 'data_purged_at', 'missed_call_sms',
     'locale', 'vat_number', 'billing_address', 'billing_postcode', 'billing_city',
+    'verified_phone', 'setup_completed_at', 'terms_accepted_at',
 ])]
 class Company extends Model implements HasLocalePreference
 {
@@ -87,7 +93,24 @@ class Company extends Model implements HasLocalePreference
         'sms_quota' => 100,
         'sms_used_this_month' => 0,
         'sms_daily_cap' => 30,
+        'twilio_number' => null,
+        'verified_phone' => null,
+        'setup_completed_at' => null,
+        'terms_accepted_at' => null,
     ];
+
+    protected static function booted(): void
+    {
+        static::created(function (Company $company): void {
+            RappeloNumber::moved(null, $company->twilio_number);
+        });
+
+        static::updated(function (Company $company): void {
+            if ($company->wasChanged('twilio_number')) {
+                RappeloNumber::moved($company->getOriginal('twilio_number'), $company->twilio_number);
+            }
+        });
+    }
 
     /**
      * @return array<string, string>
@@ -106,6 +129,8 @@ class Company extends Model implements HasLocalePreference
             'suspended_at' => 'datetime',
             'cancelled_at' => 'datetime',
             'data_purged_at' => 'datetime',
+            'setup_completed_at' => 'datetime',
+            'terms_accepted_at' => 'datetime',
         ];
     }
 
@@ -215,12 +240,91 @@ class Company extends Model implements HasLocalePreference
         return $this->status->isOperational();
     }
 
+    /**
+     * A new account texts nobody before its owner confirmed a phone of their own.
+     */
     public function canSendMessages(): bool
+    {
+        return $this->smsServiceIsOn()
+            && $this->verified_phone !== null
+            && $this->sms_used_this_month < $this->sms_quota;
+    }
+
+    private function smsServiceIsOn(): bool
     {
         return config('rappelo.sms_enabled')
             && Setting::get(Setting::SMS_ENABLED, true)
-            && $this->isOperational()
-            && $this->sms_used_this_month < $this->sms_quota;
+            && $this->isOperational();
+    }
+
+    public function canSendVerificationSms(): bool
+    {
+        return $this->smsServiceIsOn() && ! $this->hasReachedDailySmsCap();
+    }
+
+    /**
+     * Keeps the first acceptance: at sign-up, or later for an artisan installed by an admin.
+     */
+    public function acceptTerms(): void
+    {
+        if ($this->terms_accepted_at === null) {
+            $this->update(['terms_accepted_at' => now()]);
+            AuditLog::record('company.terms_accepted', $this);
+        }
+    }
+
+    /**
+     * Whether the current phone is the one that was confirmed. The messages to
+     * the artisan name their clients: they never go to a number typed by mistake.
+     */
+    public function hasVerifiedPhone(): bool
+    {
+        return $this->verified_phone !== null && $this->verified_phone === $this->phone;
+    }
+
+    public function canReceiveNumber(): bool
+    {
+        return $this->twilio_number === null && $this->verified_phone !== null && $this->isOperational();
+    }
+
+    /**
+     * @param  Builder<Company>  $query
+     */
+    #[Scope]
+    protected function waitingForNumber(Builder $query): void
+    {
+        $query->whereNull('twilio_number')
+            ->whereNotNull('verified_phone')
+            ->whereIn('status', CompanyStatus::operational());
+    }
+
+    /**
+     * The code to dial once to send unanswered calls to the Rappelo number.
+     */
+    public function forwardingCode(): ?string
+    {
+        return $this->twilio_number === null ? null : "**61*{$this->twilio_number}#";
+    }
+
+    /**
+     * Their own number, or the shared one while they have none or theirs only takes calls.
+     */
+    public function smsSender(): string
+    {
+        $isVoiceOnly = $this->twilio_number !== null
+            && RappeloNumber::query()->where('number', $this->twilio_number)->where('can_send_sms', false)->exists();
+
+        return $this->twilio_number === null || $isVoiceOnly ? (string) config('rappelo.sms_from') : $this->twilio_number;
+    }
+
+    /**
+     * A real forwarded call arrived: the artisan dialled the code and it works.
+     */
+    public function hasReceivedRealCall(): bool
+    {
+        return $this->calls()->withoutGlobalScopes()->where('company_id', $this->id)
+            ->whereNotLike('provider_call_sid', Call::TEST_PREFIX.'%')
+            ->exists();
     }
 
     /**
@@ -397,7 +501,7 @@ class Company extends Model implements HasLocalePreference
                 }
 
                 if ($opensAt->greaterThan($at)) {
-                    $time = $opensAt->format('G\hi');
+                    $time = ClockTime::format($opensAt);
 
                     return match ($offset) {
                         0 => __('Je vous réponds aujourd\'hui à partir de :time.', ['time' => $time]),

@@ -16,13 +16,14 @@ abstract class ArtisanNotification extends CompanyNotification
     {
         $company = $this->company();
         $hasPush = $company->canReceivePush();
-        $smsWillLeave = $company->notify_via_sms && PhoneNumber::isBelgianMobile($company->phone) && $company->canSendSmsNow();
+        $wantsSms = $company->notify_via_sms && $company->hasVerifiedPhone();
+        $smsWillLeave = $wantsSms && PhoneNumber::isBelgianMobile($company->phone) && $company->canSendSmsNow();
 
         // Never leave the artisan without news: the e-mail takes over when nothing else would arrive.
         $needsMail = $company->notify_via_mail || (! $smsWillLeave && ! $hasPush);
 
         return array_values(array_filter([
-            $company->notify_via_sms ? 'sms' : null,
+            $wantsSms ? 'sms' : null,
             $needsMail ? 'mail' : null,
             $hasPush ? WebPushChannel::class : null,
         ]));

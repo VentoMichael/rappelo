@@ -21,12 +21,12 @@
     </head>
     <body class="bg-white text-zinc-900 antialiased">
         <header class="sticky top-0 z-30 border-b border-zinc-200/70 bg-white/90 backdrop-blur">
-            <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-4 py-3">
-                <a href="{{ route('home') }}" class="flex items-center gap-2 font-semibold text-brand-900">
+            <div class="mx-auto flex max-w-6xl items-center justify-between gap-3 px-4 py-3 sm:gap-4">
+                <a href="{{ route('home') }}" class="flex shrink-0 items-center gap-2 font-semibold text-brand-900">
                     <span class="flex size-8 items-center justify-center rounded-md bg-brand-900 text-white">
                         <x-app-logo-icon class="size-5" />
                     </span>
-                    Rappelo
+                    <span class="max-[24rem]:sr-only">Rappelo</span>
                 </a>
                 <nav class="hidden items-center gap-6 text-sm text-zinc-600 md:flex">
                     <a href="#fonctionnement" class="hover:text-brand-900">{{ __('Comment ça marche') }}</a>
@@ -34,18 +34,18 @@
                     <a href="#questions" class="hover:text-brand-900">{{ __('Questions') }}</a>
                 </nav>
                 <div class="flex items-center gap-2">
-                    <nav class="flex gap-1 text-xs" aria-label="{{ __('Langue') }}">
+                    <nav class="hidden gap-1 text-xs sm:flex" aria-label="{{ __('Langue') }}">
                         @foreach (\App\Support\Locales::SUPPORTED as $code => $language)
                             <a href="{{ request()->fullUrlWithQuery(['lang' => $code]) }}" hreflang="{{ $code }}" lang="{{ $code }}" title="{{ $language }}"
                                @class(['rounded px-2 py-1 font-semibold uppercase', 'bg-brand-600 text-white' => app()->getLocale() === $code, 'text-zinc-500 hover:text-brand-700' => app()->getLocale() !== $code])>{{ $code }}</a>
                         @endforeach
                     </nav>
                     @auth
-                        <a href="{{ route('dashboard') }}" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Mon espace') }}</a>
+                        <a href="{{ route('dashboard') }}" class="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold whitespace-nowrap text-white hover:bg-brand-700">{{ __('Mon espace') }}</a>
                     @else
-                        <a href="{{ route('login') }}" class="rounded-lg px-3 py-2 text-sm font-medium text-zinc-700 hover:text-brand-900">{{ __('Se connecter') }}</a>
+                        <a href="{{ route('login') }}" class="inline-flex min-h-11 items-center rounded-lg px-2 text-sm font-medium whitespace-nowrap text-zinc-700 sm:px-3 hover:text-brand-900">{{ __('Se connecter') }}</a>
                         @if (Route::has('register'))
-                            <a href="{{ route('register') }}" class="rounded-lg bg-brand-600 px-4 py-2 text-sm font-semibold text-white hover:bg-brand-700">{{ __('Essai gratuit') }}</a>
+                            <a href="{{ route('register') }}" class="inline-flex min-h-11 items-center rounded-lg bg-brand-600 px-4 text-sm font-semibold whitespace-nowrap text-white hover:bg-brand-700">{{ __('Essai gratuit') }}</a>
                         @endif
                     @endauth
                 </div>
@@ -98,7 +98,7 @@
                                         'third' => '<strong>'.e(__('mercredi 8h')).'</strong>',
                                     ]) !!}
                                 </div>
-                                <div class="ml-10 rounded-2xl rounded-tr-sm bg-emerald-600 p-3 text-sm text-white shadow-sm">
+                                <div class="ml-10 rounded-2xl rounded-tr-sm bg-emerald-700 p-3 text-sm text-white shadow-sm">
                                     {{ __('Rendez-vous confirmé mardi à 9h ✓') }}
                                 </div>
                             </div>
@@ -267,7 +267,9 @@
 
         <footer class="border-t border-zinc-200">
             <div class="mx-auto flex max-w-6xl flex-col gap-2 px-4 py-8 text-sm text-zinc-500 md:flex-row md:items-center md:justify-between">
+                <div class="mb-2 sm:hidden">@include('public.language-switcher')</div>
                 <p>© {{ date('Y') }} Rappelo · {{ __('Fait en Belgique') }}</p>
+                <x-legal-links with-contact />
                 <p>{!! __('Rappelo n\'est pas un service d\'urgence. Danger immédiat : :number.', ['number' => '<a href="tel:112" class="font-semibold underline">112</a>']) !!}</p>
             </div>
         </footer>

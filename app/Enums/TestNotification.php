@@ -15,6 +15,7 @@ enum TestNotification: string
     case UrgentReminder = 'urgent_reminder';
     case AppointmentBooked = 'appointment_booked';
     case RescheduleRequested = 'reschedule_requested';
+    case CustomerCancelled = 'customer_cancelled';
 
     case LeadReceived = 'lead_received';
     case SlotsProposed = 'slots_proposed';
@@ -37,6 +38,7 @@ enum TestNotification: string
             self::UrgentReminder => __('Rappel d\'une urgence non ouverte'),
             self::AppointmentBooked => __('Le client a choisi son créneau'),
             self::RescheduleRequested => __('Le client veut déplacer le rendez-vous'),
+            self::CustomerCancelled => __('Le client annule le rendez-vous'),
             self::LeadReceived => __('Demande bien reçue'),
             self::SlotsProposed => __('Créneaux proposés'),
             self::AppointmentConfirmed => __('Rendez-vous confirmé'),
@@ -57,7 +59,7 @@ enum TestNotification: string
     public static function forArtisan(Company $company): array
     {
         return array_values(array_filter(
-            [self::NewLead, self::UrgentLead, self::UrgentReminder, self::AppointmentBooked, self::RescheduleRequested],
+            [self::NewLead, self::UrgentLead, self::UrgentReminder, self::AppointmentBooked, self::RescheduleRequested, self::CustomerCancelled],
             fn (self $type): bool => $company->accepts_urgent || ! $type->isUrgent(),
         ));
     }
@@ -97,12 +99,13 @@ enum TestNotification: string
             self::SlotsProposed => LeadStatus::SlotsProposed,
             self::AppointmentBooked, self::AppointmentConfirmed, self::AppointmentReminder => LeadStatus::Confirmed,
             self::LeadDeclined => LeadStatus::Declined,
+            self::CustomerCancelled => LeadStatus::Cancelled,
             default => LeadStatus::New,
         };
     }
 
     public function needsAppointment(): bool
     {
-        return in_array($this, [self::AppointmentBooked, self::AppointmentConfirmed, self::AppointmentReminder, self::AppointmentCancelled], true);
+        return in_array($this, [self::AppointmentBooked, self::AppointmentConfirmed, self::AppointmentReminder, self::AppointmentCancelled, self::CustomerCancelled], true);
     }
 }

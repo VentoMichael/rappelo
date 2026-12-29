@@ -1,11 +1,14 @@
 <?php
 
+use App\Http\Controllers\CorrectEmailController;
 use Illuminate\Support\Facades\Route;
 
 Route::middleware(['auth'])->group(function () {
     Route::redirect('settings', 'settings/profile');
 
     Route::livewire('settings/profile', 'pages::settings.profile')->name('profile.edit');
+
+    Route::put('email/correction', CorrectEmailController::class)->middleware('throttle:6,1')->name('email.correct');
 });
 
 Route::middleware(['auth', 'verified'])->group(function () {

@@ -24,6 +24,7 @@ test('the artisan always gets news of a request', function (array $company, arra
     'SMS only' => [['notify_via_mail' => false], ['sms']],
     'SMS only, none left' => [['notify_via_mail' => false, 'sms_used_this_month' => 100], ['sms', 'mail']],
     'SMS only, to a landline' => [['notify_via_mail' => false, 'phone' => '+3242345678'], ['sms', 'mail']],
+    'phone changed but not confirmed' => [['notify_via_mail' => false, 'verified_phone' => '+32479999999'], ['mail']],
     'everything turned off' => [['notify_via_mail' => false, 'notify_via_sms' => false], ['mail']],
 ]);
 

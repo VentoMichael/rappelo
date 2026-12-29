@@ -24,10 +24,12 @@ beforeEach(function () {
 test('an artisan without subscription chooses between the monthly and yearly plans', function () {
     Livewire::test('pages::app.subscription')
         ->assertSeeInOrder(['Mensuel', '29,90', 'Annuel', '17 % d\'économie', '299,00'])
+        ->assertSee('En choisissant une formule, vous acceptez les')
         ->call('subscribe', 'price_yearly')
         ->assertRedirectContains('https://pay.example.test/checkout');
 
-    expect($this->billing->checkoutPlanId)->toBe('price_yearly');
+    expect($this->billing->checkoutPlanId)->toBe('price_yearly')
+        ->and($this->user->company->fresh()->terms_accepted_at)->not->toBeNull();
 });
 
 test('an unknown plan cannot be sent to the checkout', function () {

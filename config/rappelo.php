@@ -19,9 +19,21 @@ return [
     'sms_enabled' => (bool) env('RAPPELO_SMS_ENABLED', true),
 
     /*
-    | Sender used when an artisan has no Rappelo number of their own yet.
+    | Sender used when an artisan has no Rappelo number of their own yet, and for
+    | the codes that confirm a phone. Twilio refuses names in Belgium: put a
+    | Belgian mobile number there (+32…).
     */
     'sms_from' => env('RAPPELO_SMS_FROM', 'Rappelo'),
+
+    /*
+    | Rappelo numbers wait in a stock and go to new artisans by themselves. The
+    | admins get an e-mail when low_stock numbers or fewer are left. A number an
+    | artisan gave back rests for rest_days before another artisan receives it.
+    */
+    'numbers' => [
+        'low_stock' => 2,
+        'rest_days' => 90,
+    ],
 
     /*
     | Where `php artisan rappelo:test-delivery` sends its real test SMS and e-mail.
@@ -119,6 +131,27 @@ return [
     | A cancelled artisan's data is kept this many days, then deleted (invoices excepted).
     */
     'cancelled_retention_days' => 30,
+
+    /*
+    | A copy of the SQLite database every night, kept keep_days. Copy this folder
+    | to another machine too: a backup on the same disk dies with it.
+    */
+    'backup' => [
+        'disk' => env('RAPPELO_BACKUP_DISK', 'local'),
+        'keep_days' => 14,
+    ],
+
+    /*
+    | Legal pages (resources/views/legal). The company details come from
+    | peppol.seller. host and mail_provider are named in the privacy policy.
+    | Change updated_at whenever the texts change.
+    */
+    'legal' => [
+        'updated_at' => '2026-12-22',
+        'host' => env('RAPPELO_HOST'),
+        'mail_provider' => env('RAPPELO_MAIL_PROVIDER'),
+        'reviewed' => (bool) env('RAPPELO_LEGAL_REVIEWED', false),
+    ],
 
     /*
     | Cloudflare Turnstile protects the public form when both keys are set.

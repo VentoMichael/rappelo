@@ -13,7 +13,7 @@
         <link rel="icon" href="/favicon.svg" type="image/svg+xml">
         {{-- Self-contained styles: this page must render even when the asset build is broken. --}}
         <style>
-            :root { color-scheme: light dark; --bg: #f5f5f5; --card: #fff; --border: #e5e5e5; --text: #171717; --muted: #525252; --soft: #737373; --brand: #2a6fb0; --brand-hover: #22598e; --navy: #1b3a5c; --tint: #eef4fa; }
+            :root { color-scheme: light dark; --bg: #f5f5f5; --card: #fff; --border: #e5e5e5; --text: #171717; --muted: #525252; --soft: #6b6b6b; --brand: #2a6fb0; --brand-hover: #22598e; --navy: #1b3a5c; --tint: #eef4fa; }
             @media (prefers-color-scheme: dark) {
                 :root { --bg: #0a0a0a; --card: #171717; --border: #262626; --text: #fafafa; --muted: #a3a3a3; --soft: #a3a3a3; --navy: #2a6fb0; --tint: #10233a; }
             }

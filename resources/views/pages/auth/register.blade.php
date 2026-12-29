@@ -83,6 +83,17 @@
                 viewable
             />
 
+            <flux:field variant="inline">
+                <flux:checkbox name="terms" id="terms" value="1" :checked="(bool) old('terms')" required />
+                <flux:label for="terms" class="block! leading-relaxed">
+                    {!! __('J\'accepte les :terms et j\'ai lu la :privacy.', [
+                        'terms' => '<a href="'.route('legal.terms').'" target="_blank" class="font-medium underline underline-offset-2">'.e(__('conditions générales')).'</a>',
+                        'privacy' => '<a href="'.route('legal.privacy').'" target="_blank" class="font-medium underline underline-offset-2">'.e(__('politique de confidentialité')).'</a>',
+                    ]) !!}
+                </flux:label>
+                <flux:error name="terms" />
+            </flux:field>
+
             <div>
                 <flux:button type="submit" variant="primary" class="h-12 w-full text-base" data-test="register-user-button">
                     {{ __('Create account') }}

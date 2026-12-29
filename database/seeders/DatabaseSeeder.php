@@ -148,6 +148,8 @@ class DatabaseSeeder extends Seeder
         ]);
 
         $this->seedOtherArtisans();
+
+        $this->call(TestNumbersSeeder::class);
     }
 
     /**

@@ -53,3 +53,33 @@ test('a request signed by Twilio is accepted', function () {
 
     Queue::assertPushed(HandleMissedCall::class);
 });
+
+test('the shared address finds the artisan by the number that was called', function () {
+    Queue::fake([HandleMissedCall::class]);
+    Company::factory()->create(['twilio_number' => '+32460000001']);
+    $called = Company::factory()->create(['name' => 'Toitures Renard', 'twilio_number' => '+32460000002']);
+
+    $this->post(route('webhooks.voice.shared'), ['CallSid' => 'CA123', 'From' => '+32478112233', 'To' => '+32460000002'])
+        ->assertOk()
+        ->assertSee('Toitures Renard');
+
+    Queue::assertPushed(HandleMissedCall::class, fn (HandleMissedCall $job) => $job->company->is($called));
+});
+
+test('a call to a number nobody has anymore names no artisan', function (?string $to) {
+    Queue::fake([HandleMissedCall::class]);
+    Company::factory()->create(['name' => 'Toitures Renard']);
+
+    $this->post(route('webhooks.voice.shared'), ['CallSid' => 'CA123', 'From' => '+32478112233', 'To' => $to])
+        ->assertOk()
+        ->assertSee('Ce numéro n&#039;est plus attribué', false)
+        ->assertDontSee('Toitures Renard');
+
+    Queue::assertNothingPushed();
+})->with(['+32460000009', null]);
+
+test('the shared address also refuses a request that Twilio did not sign', function () {
+    config(['services.twilio.auth_token' => 'secret-token']);
+
+    $this->post(route('webhooks.voice.shared'), ['To' => '+32460000001'], ['X-Twilio-Signature' => 'forged'])->assertForbidden();
+});

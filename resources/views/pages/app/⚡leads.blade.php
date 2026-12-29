@@ -122,6 +122,17 @@ new #[Title('Demandes')] class extends Component {
         </flux:button>
     </x-page-header>
 
+    @if (auth()->user()->company->setup_completed_at === null)
+        <a href="{{ route('app.start') }}" wire:navigate class="flex items-center gap-3 rounded-2xl border border-brand-200 bg-brand-50 p-4 transition hover:border-brand-300 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand-600 dark:border-brand-800 dark:bg-brand-950">
+            <flux:icon.rocket-launch class="size-6 shrink-0 text-brand-600 dark:text-brand-300" />
+            <span class="min-w-0 flex-1">
+                <span class="block font-semibold text-brand-900 dark:text-white">{{ __('Terminez la mise en route') }}</span>
+                <span class="block text-sm text-zinc-600 dark:text-zinc-300">{{ __('Pour que vos appels manqués arrivent ici.') }}</span>
+            </span>
+            <flux:icon.chevron-right variant="mini" class="shrink-0 text-brand-600 dark:text-brand-300" />
+        </a>
+    @endif
+
     <x-push-notifications prompt wire:ignore />
 
     @if ($this->missedCalls->isNotEmpty())
@@ -140,7 +151,7 @@ new #[Title('Demandes')] class extends Component {
                             <p class="text-sm text-zinc-600 dark:text-zinc-400">{{ $call->created_at->diffForHumans() }} · {{ $call->status->label() }}</p>
                         </div>
                         @if ($call->from_number)
-                            <div class="flex gap-2 max-sm:w-full">
+                            <div class="flex flex-wrap gap-2 max-sm:w-full">
                                 <flux:button size="sm" icon="calendar-days" :href="route('app.agenda.create', ['appel' => $call->id])" wire:navigate class="max-sm:flex-1">{{ __('Fixer un rendez-vous') }}</flux:button>
                                 <flux:button size="sm" icon="phone" href="tel:{{ $call->from_number }}" class="max-sm:flex-1">{{ __('Rappeler') }}</flux:button>
                             </div>
@@ -205,14 +216,14 @@ new #[Title('Demandes')] class extends Component {
                                 </p>
                                 <p class="truncate text-sm text-zinc-600 dark:text-zinc-300">{{ $lead->title() }}</p>
                             </div>
-                            <time datetime="{{ $lead->created_at->toIso8601String() }}" class="shrink-0 text-xs text-zinc-500">{{ $lead->created_at->diffForHumans(short: true) }}</time>
+                            <time datetime="{{ $lead->created_at->toIso8601String() }}" class="shrink-0 text-xs text-zinc-500 dark:text-zinc-400">{{ $lead->created_at->diffForHumans(short: true) }}</time>
                         </div>
 
                         @if ($lead->description)
                             <p class="mt-2 line-clamp-2 text-sm text-zinc-600 dark:text-zinc-400">{{ $lead->description }}</p>
                         @endif
 
-                        <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-zinc-500">
+                        <div class="mt-3 flex flex-wrap items-center gap-x-3 gap-y-2 text-xs text-zinc-500 dark:text-zinc-400">
                             @if ($lead->is_urgent)
                                 <flux:badge color="red" size="sm" icon="exclamation-triangle">{{ __('Urgent') }}</flux:badge>
                             @endif

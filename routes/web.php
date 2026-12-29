@@ -22,9 +22,12 @@ Route::get('connexion/lien/{user}/{lead?}', MagicLinkController::class)
     ->name('magic-link');
 
 Route::middleware(['auth', 'verified'])->group(function () {
-    Route::get('dashboard', fn () => auth()->user()?->is_admin && auth()->user()->company_id === null
-        ? redirect('/admin')
-        : redirect()->route('app.leads'))->name('dashboard');
+    Route::get('dashboard', fn () => match (true) {
+        auth()->user()?->is_admin && auth()->user()->company_id === null => redirect('/admin'),
+        // A new artisan first confirms their phone and forwards their calls.
+        auth()->user()?->company?->setup_completed_at === null && auth()->user()?->company?->isOperational() => redirect()->route('app.start'),
+        default => redirect()->route('app.leads'),
+    })->name('dashboard');
 });
 
 Route::post('impersonation/stop', StopImpersonationController::class)
@@ -50,6 +53,7 @@ Route::middleware(['auth', 'verified', 'company'])->prefix('app')->name('app.')-
         Route::livewire('clients', 'pages::app.customers')->name('customers');
         Route::livewire('clients/{customer}', 'pages::app.customer')->name('customers.show');
         Route::livewire('reglages', 'pages::app.settings')->name('settings');
+        Route::livewire('mise-en-route', 'pages::app.start')->name('start');
         Route::livewire('integration', 'pages::app.integration')->name('integration');
         Route::livewire('essais', 'pages::app.testing')->name('testing');
 

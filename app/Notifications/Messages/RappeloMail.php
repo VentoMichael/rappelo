@@ -39,6 +39,22 @@ class RappeloMail extends MailMessage
     }
 
     /**
+     * A code to dial, shown first in the box, exactly as given: Markdown would
+     * take the stars of "**61*" for bold text.
+     */
+    public function dialCode(string $code): static
+    {
+        $this->viewData['dialCode'] = $code;
+
+        return $this;
+    }
+
+    public function codeToDial(): ?string
+    {
+        return $this->viewData['dialCode'] ?? null;
+    }
+
+    /**
      * The client knows their artisan, not Rappelo: the e-mail carries the artisan's name.
      */
     public function onBehalfOf(Company $company): static

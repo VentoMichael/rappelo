@@ -106,6 +106,8 @@ new #[Title('Abonnement')] class extends Component {
         $plan = $this->pricing->find($planId);
         abort_if($plan === null, 404);
 
+        $this->company->acceptTerms();
+
         $this->redirect($this->billing->checkoutUrl(
             $this->company,
             $plan,
@@ -320,6 +322,9 @@ new #[Title('Abonnement')] class extends Component {
             </div>
             <p class="flex items-center justify-center gap-1.5 text-xs text-zinc-500 dark:text-zinc-400">
                 <flux:icon.lock-closed variant="micro" />{{ __('Paiement sécurisé en ligne.') }}
+            </p>
+            <p class="text-center text-sm text-zinc-600 dark:text-zinc-400">
+                {!! __('En choisissant une formule, vous acceptez les :terms.', ['terms' => '<a href="'.route('legal.terms').'" target="_blank" class="font-medium underline underline-offset-2">'.e(__('conditions générales')).'</a>']) !!}
             </p>
         </section>
     @endif

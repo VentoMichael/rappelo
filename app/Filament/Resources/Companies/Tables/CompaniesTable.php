@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Companies\Tables;
 use App\Enums\CompanyStatus;
 use App\Filament\Resources\Companies\CompanyActions;
 use App\Models\Company;
+use App\Support\PhoneNumber;
 use Filament\Actions\ActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Tables\Columns\TextColumn;
@@ -27,6 +28,11 @@ class CompaniesTable
                     ->label(__('Statut'))
                     ->badge()
                     ->sortable(),
+                TextColumn::make('twilio_number')
+                    ->label(__('Numéro Rappelo'))
+                    ->formatStateUsing(fn (Company $record): string => PhoneNumber::format($record->twilio_number))
+                    ->placeholder(fn (Company $record): string => $record->verified_phone === null ? __('GSM à confirmer') : __('En attente'))
+                    ->toggleable(),
                 TextColumn::make('trial_ends_at')
                     ->label(__('Fin d\'essai'))
                     ->date('d/m/Y')

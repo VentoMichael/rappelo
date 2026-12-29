@@ -4,10 +4,12 @@ namespace App\Filament\Widgets;
 
 use App\Enums\CompanyStatus;
 use App\Enums\MessageStatus;
+use App\Filament\Resources\RappeloNumbers\RappeloNumberResource;
 use App\Models\Call;
 use App\Models\Company;
 use App\Models\Lead;
 use App\Models\MessageLog;
+use App\Models\RappeloNumber;
 use App\Services\Billing\Plan;
 use App\Services\Billing\Pricing;
 use App\Services\Billing\StripeBillingProvider;
@@ -35,6 +37,9 @@ class StatsOverview extends StatsOverviewWidget
             ->where('created_at', '>=', now()->startOfMonth())
             ->sum('cost');
 
+        $freeNumbers = RappeloNumber::query()->available()->count();
+        $waiting = Company::query()->waitingForNumber()->count();
+
         $subscribers = trans_choice(':count abonné|:count abonnés', $active, ['count' => $active]);
 
         return [
@@ -45,6 +50,16 @@ class StatsOverview extends StatsOverviewWidget
                 ->color($pastDue > 0 ? 'warning' : 'success'),
             Stat::make(__('Artisans en essai'), (string) $trialing)
                 ->description(__('Essai gratuit de :days jours', ['days' => config('rappelo.trial_days')])),
+            Stat::make(__('Numéros Rappelo libres'), (string) $freeNumbers)
+                ->description($waiting > 0
+                    ? trans_choice(':count artisan attend un numéro|:count artisans attendent un numéro', $waiting, ['count' => $waiting])
+                    : ($freeNumbers <= config('rappelo.numbers.low_stock') ? __('Stock bas : ajoutez des numéros') : __('Aucun artisan n\'attend')))
+                ->color(match (true) {
+                    $waiting > 0 => 'danger',
+                    $freeNumbers <= config('rappelo.numbers.low_stock') => 'warning',
+                    default => 'success',
+                })
+                ->url(RappeloNumberResource::getUrl()),
             Stat::make(__('Aujourd\'hui'), __(':calls appels · :leads demandes', [
                 'calls' => Call::query()->whereDate('created_at', today())->count(),
                 'leads' => Lead::query()->whereDate('created_at', today())->count(),

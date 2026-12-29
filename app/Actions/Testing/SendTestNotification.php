@@ -21,6 +21,7 @@ use App\Notifications\Billing\SubscriptionCancelled;
 use App\Notifications\Billing\SubscriptionEnded;
 use App\Notifications\Billing\TrialEndingSoon;
 use App\Notifications\Billing\WelcomeArtisan;
+use App\Notifications\CustomerCancelled;
 use App\Notifications\LeadDeclined;
 use App\Notifications\LeadReceived;
 use App\Notifications\RescheduleRequested;
@@ -58,6 +59,7 @@ class SendTestNotification
             TestNotification::NewLead, TestNotification::UrgentLead => $company->notify(new ArtisanNewLead($lead)),
             TestNotification::UrgentReminder => $company->notify(new ArtisanNewLead($lead, isReminder: true)),
             TestNotification::RescheduleRequested => $company->notify(new RescheduleRequested($lead)),
+            TestNotification::CustomerCancelled => $company->notify(new CustomerCancelled($this->appointment($lead))),
             TestNotification::AppointmentBooked => $company->notify(new AppointmentBooked($this->appointment($lead))),
             TestNotification::LeadReceived => $lead->customer->notify(new LeadReceived($lead)),
             TestNotification::SlotsProposed => $lead->customer->notify(new SlotsProposed($lead)),
@@ -126,7 +128,7 @@ class SendTestNotification
                 'lead_id' => $lead->id,
                 'starts_at' => $startTimes[0],
                 'ends_at' => $startTimes[0]->addMinutes($duration),
-                'status' => $type === TestNotification::AppointmentCancelled ? AppointmentStatus::Cancelled : AppointmentStatus::Confirmed,
+                'status' => in_array($type, [TestNotification::AppointmentCancelled, TestNotification::CustomerCancelled], true) ? AppointmentStatus::Cancelled : AppointmentStatus::Confirmed,
                 'reminder_sent_at' => $type === TestNotification::AppointmentReminder ? now() : null,
             ]);
         }

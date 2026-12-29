@@ -8,6 +8,7 @@ use App\Models\AuditLog;
 use App\Models\User;
 use App\Notifications\Billing\WelcomeArtisan;
 use App\Rules\ValidPhoneNumber;
+use App\Support\PhoneVerification;
 use App\Support\TradeTemplates;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
@@ -35,9 +36,13 @@ class ListCompanies extends ListRecords
                     TextInput::make('email')->label(__('E-mail'))->email()->required()->unique(User::class, 'email'),
                     TextInput::make('phone')->label(__('GSM'))->tel()->required()
                         ->rule(new ValidPhoneNumber),
+                    Toggle::make('phone_confirmed')
+                        ->label(__('J\'ai parlé à l\'artisan à ce numéro'))
+                        ->helperText(__('Ses SMS partent et il reçoit un numéro Rappelo tout de suite. Sinon, il confirme son GSM avec un code.'))
+                        ->default(true),
                     Toggle::make('send_welcome')->label(__('Envoyer l\'e-mail de bienvenue avec un lien de connexion'))->default(true),
                 ])
-                ->action(function (array $data, CreateCompany $createCompany): void {
+                ->action(function (array $data, CreateCompany $createCompany, PhoneVerification $phoneVerification): void {
                     $user = $createCompany->handle([
                         'company_name' => $data['company_name'],
                         'trade' => $data['trade'],
@@ -50,6 +55,10 @@ class ListCompanies extends ListRecords
 
                     if ($data['send_welcome'] && $company !== null) {
                         $user->notify(new WelcomeArtisan($company));
+                    }
+
+                    if ($data['phone_confirmed'] && $company !== null) {
+                        $phoneVerification->markVerified($company);
                     }
 
                     AuditLog::record('company.installed', $company);

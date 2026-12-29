@@ -46,7 +46,7 @@ class SmsChannel
             'channel' => 'sms',
             'recipient' => $to,
             'template' => $message->template,
-            'body' => $message->body,
+            'body' => $message->loggedBody(),
             'provider_id' => $providerId,
             'status' => $status,
             'error' => $error,
@@ -54,14 +54,16 @@ class SmsChannel
             'cost' => $status === MessageStatus::Sent ? config('rappelo.sms_cost') * $message->parts() : null,
         ]);
 
-        if (! PhoneNumber::isBelgianMobile($to) || ! $company->canSendSmsNow()) {
+        $mayLeave = $message->isVerification ? $company->canSendVerificationSms() : $company->canSendSmsNow();
+
+        if (! PhoneNumber::isBelgianMobile($to) || ! $mayLeave) {
             $log(MessageStatus::Blocked);
 
             return;
         }
 
         try {
-            $providerId = $this->gateway->send($company->twilio_number ?? config('rappelo.sms_from'), $to, $message->body);
+            $providerId = $this->gateway->send($company->smsSender(), $to, $message->body);
         } catch (SmsFailed $exception) {
             Log::warning($exception->getMessage(), ['company_id' => $company->id, 'template' => $message->template]);
             $log(MessageStatus::Failed, error: $exception->getMessage());

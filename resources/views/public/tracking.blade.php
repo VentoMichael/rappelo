@@ -203,9 +203,13 @@
                             </div>
                         </div>
 
-                        @if ($lead->canBeRescheduled())
+                        @if ($lead->hasUpcomingAppointment())
                         @php($asksPresence = $lead->appointment->reminder_sent_at !== null && $lead->appointment->customer_confirmed_at === null)
-                        <div class="mt-4 grid gap-2 sm:grid-cols-2">
+                        <a href="{{ route('tracking.calendar', $lead->public_token) }}" class="{{ $secondaryButton }} mt-4">
+                            <flux:icon.calendar variant="mini" class="text-zinc-500" />
+                            {{ __('Ajouter à mon calendrier') }}
+                        </a>
+                        <div class="mt-2 grid gap-2 sm:grid-cols-2">
                             @if ($asksPresence)
                                 <form method="POST" action="{{ route('tracking.confirm', $lead->public_token) }}">
                                     <input type="hidden" name="lang" value="{{ app()->getLocale() }}">
@@ -215,15 +219,22 @@
                                     </button>
                                 </form>
                             @endif
-                            <form method="POST" action="{{ route('tracking.reschedule', $lead->public_token) }}" @class(['sm:col-span-2' => ! $asksPresence]) onsubmit="return confirm(@js(__('Demander un autre créneau ?')))">
+                            <form method="POST" action="{{ route('tracking.reschedule', $lead->public_token) }}" onsubmit="return confirm(@js(__('Demander un autre créneau ?')))">
                                 <input type="hidden" name="lang" value="{{ app()->getLocale() }}">
                                 <button type="submit" class="{{ $secondaryButton }}">
                                     <flux:icon.arrow-path variant="mini" class="text-zinc-500" />
                                     {{ __('Je dois déplacer') }}
                                 </button>
                             </form>
+                            <form method="POST" action="{{ route('tracking.cancel', $lead->public_token) }}" @class(['sm:col-span-2' => $asksPresence]) onsubmit="return confirm(@js(__('Annuler votre rendez-vous ? L\'artisan sera prévenu.')))">
+                                <input type="hidden" name="lang" value="{{ app()->getLocale() }}">
+                                <button type="submit" class="{{ $secondaryButton }} text-red-700">
+                                    <flux:icon.x-mark variant="mini" />
+                                    {{ __('Annuler le rendez-vous') }}
+                                </button>
+                            </form>
                         </div>
-                        <p class="mt-3 text-sm text-zinc-600">{{ __('Un empêchement ? Prévenez :name : vous recevrez de nouveaux créneaux.', ['name' => $company->name]) }}</p>
+                        <p class="mt-3 text-sm text-zinc-600">{{ __('Si vous déplacez, :name vous propose de nouveaux créneaux.', ['name' => $company->name]) }}</p>
                         @endif
                         @break
 

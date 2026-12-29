@@ -139,7 +139,7 @@ new #[Title('Intégration')] class extends Component {
         </div>
 
         @if ($this->company->twilio_number)
-            @php($forwardingCode = '**61*'.$this->company->twilio_number.'#')
+            @php($forwardingCode = $this->company->forwardingCode())
             <p class="text-sm text-zinc-700 sm:ps-11 dark:text-zinc-300">{{ __('Sur votre GSM, composez ce code puis appuyez sur Appeler. Les appels sans réponse arriveront sur Rappelo.') }}</p>
             <div class="flex items-center gap-2 rounded-xl bg-zinc-100 p-2 ps-4 sm:ms-11 dark:bg-zinc-800">
                 <p class="min-w-0 flex-1 truncate font-mono text-xl font-semibold tracking-wide text-zinc-900 tabular-nums dark:text-white">{{ $forwardingCode }}</p>
@@ -151,7 +151,7 @@ new #[Title('Intégration')] class extends Component {
             <p class="text-sm text-zinc-500 sm:ps-11 dark:text-zinc-400">{{ __('Pour le retirer : ##61#. Vérifiez que le renvoi d\'appel est inclus dans votre abonnement mobile.') }}</p>
         @else
             <flux:callout icon="information-circle">
-                <flux:callout.text>{{ __('Votre numéro Rappelo sera activé lors de l\'installation. Le code de renvoi apparaîtra ici.') }}</flux:callout.text>
+                <flux:callout.text>{{ __('Le code de renvoi apparaîtra ici dès que votre numéro Rappelo sera actif.') }} <flux:callout.link :href="route('app.start')" wire:navigate>{{ __('Voir où j\'en suis') }}</flux:callout.link></flux:callout.text>
             </flux:callout>
         @endif
     </x-card>

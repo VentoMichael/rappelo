@@ -17,7 +17,7 @@ use Illuminate\Support\Str;
 class CreateCompany
 {
     /**
-     * @param  array{company_name: string, trade: string, phone: string, name: string, email: string, password?: string|null}  $input
+     * @param  array{company_name: string, trade: string, phone: string, name: string, email: string, password?: string|null, accepted_terms?: bool}  $input
      */
     public function handle(array $input): User
     {
@@ -33,6 +33,7 @@ class CreateCompany
                 'email' => $email,
                 'status' => CompanyStatus::Trialing,
                 'trial_ends_at' => now()->addDays(config('rappelo.trial_days')),
+                'terms_accepted_at' => ($input['accepted_terms'] ?? false) ? now() : null,
             ]);
 
             foreach (range(1, 5) as $weekday) {

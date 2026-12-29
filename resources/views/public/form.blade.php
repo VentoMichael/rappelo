@@ -293,7 +293,7 @@
                             'border-zinc-200' => ! $errors->has('consent'),
                         ])>
                             <input type="checkbox" id="consent" name="consent" value="1" required @checked(! empty($input['consent'])) class="mt-0.5 size-5 shrink-0 accent-brand-600" {!! $invalid('consent') !!}>
-                            <span>{{ __('J\'accepte que ces informations soient transmises à :name pour traiter ma demande. Elles sont supprimées après :months mois.', ['name' => $company->name, 'months' => config('rappelo.retention_months')]) }}</span>
+                            <span>{{ __('J\'accepte que ces informations soient transmises à :name pour traiter ma demande. Elles sont supprimées après :months mois.', ['name' => $company->name, 'months' => config('rappelo.retention_months')]) }} <a href="{{ route('legal.privacy', ['lang' => app()->getLocale()]) }}" target="_blank" rel="noopener" class="font-medium text-brand-700 underline underline-offset-2">{{ __('Protection de vos données') }}</a></span>
                         </label>
                         @include('public.field-error', ['id' => 'consent-error', 'message' => $errors->first('consent')])
                     </div>

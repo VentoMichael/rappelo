@@ -42,6 +42,8 @@ test('every admin page renders', function (string $path) {
     '/admin/failed-jobs',
     '/admin/audit-logs',
     '/admin/global-settings',
+    '/admin/numbers',
+    '/admin/launch-status',
 ]);
 
 test('an admin installs an artisan with their trade services and a welcome email', function () {

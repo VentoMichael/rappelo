@@ -67,7 +67,7 @@ class PhoneNumber
     }
 
     /**
-     * Human format used in the interface and in SMS: 0470 12 34 56.
+     * Human format used in the interface and in SMS: 0470 12 34 56 or 04 234 56 78.
      */
     public static function format(?string $number): string
     {
@@ -87,6 +87,14 @@ class PhoneNumber
             return preg_replace('/^(\d{4})(\d{2})(\d{2})(\d{2})$/', '$1 $2 $3 $4', $national) ?? $national;
         }
 
-        return preg_replace('/^(\d{2,3})(\d{2,3})(\d{2})(\d{2})$/', '$1 $2 $3 $4', $national) ?? $national;
+        $landlinePattern = match (true) {
+            // Free and premium numbers: 0800 12 345.
+            preg_match('/^0(800|90\d)/', $national) === 1 => '/^(\d{4})(\d{2})(\d{3})$/',
+            // The four large zones have a short area code: 04 234 56 78.
+            preg_match('/^0[2349]/', $national) === 1 => '/^(\d{2})(\d{3})(\d{2})(\d{2})$/',
+            default => '/^(\d{3})(\d{2})(\d{2})(\d{2})$/',
+        };
+
+        return trim(preg_replace($landlinePattern, '$1 $2 $3 $4', $national) ?? $national);
     }
 }

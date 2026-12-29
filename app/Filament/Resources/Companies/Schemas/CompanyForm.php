@@ -62,7 +62,7 @@ class CompanyForm
                             ->label(__('Numéro Rappelo (Twilio, format +32…)'))
                             ->regex('/^\+\d{8,15}$/')
                             ->unique(ignoreRecord: true, modifyRuleUsing: fn (Unique $rule) => $rule->whereNotNull('twilio_number'))
-                            ->helperText(__('Webhook voix Twilio : :url', ['url' => url('/webhooks/voice').'/{id}'])),
+                            ->helperText(__('Attribué automatiquement depuis « Numéros Rappelo ». Webhook voix, le même pour tous : :url', ['url' => route('webhooks.voice.shared')])),
                         TextInput::make('sms_quota')->label(__('SMS par mois'))->numeric()->integer()->minValue(0)->required(),
                         TextInput::make('sms_daily_cap')->label(__('Plafond SMS par jour'))->numeric()->integer()->minValue(0)->required(),
                         TextInput::make('sms_used_this_month')->label(__('SMS utilisés ce mois'))->disabled()->dehydrated(false),

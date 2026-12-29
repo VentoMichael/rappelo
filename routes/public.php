@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\LegalController;
 use App\Http\Controllers\PublicLeadFormController;
 use App\Http\Controllers\TrackingController;
 use App\Http\Controllers\VoiceWebhookController;
@@ -27,8 +28,17 @@ Route::controller(TrackingController::class)->prefix('suivi/{token}')->group(fun
     Route::post('creneau', 'chooseSlot')->middleware('throttle:public-form')->name('tracking.choose');
     Route::post('presence', 'confirmPresence')->middleware('throttle:public-form')->name('tracking.confirm');
     Route::post('deplacer', 'reschedule')->middleware('throttle:public-form')->name('tracking.reschedule');
+    Route::post('annuler', 'cancel')->middleware('throttle:public-form')->name('tracking.cancel');
+    Route::get('rendez-vous.ics', 'calendar')->name('tracking.calendar');
 });
 
-Route::post('webhooks/voice/{company}', VoiceWebhookController::class)
-    ->middleware('twilio')
-    ->name('webhooks.voice');
+Route::controller(VoiceWebhookController::class)->prefix('webhooks/voice')->middleware('twilio')->group(function () {
+    Route::post('/', 'shared')->name('webhooks.voice.shared');
+    Route::post('{company}', 'company')->name('webhooks.voice');
+});
+
+Route::controller(LegalController::class)->name('legal.')->group(function () {
+    Route::get('confidentialite', 'privacy')->name('privacy');
+    Route::get('conditions', 'terms')->name('terms');
+    Route::get('mentions-legales', 'notice')->name('notice');
+});

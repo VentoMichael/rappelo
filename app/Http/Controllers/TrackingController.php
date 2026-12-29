@@ -2,11 +2,13 @@
 
 namespace App\Http\Controllers;
 
+use App\Actions\Leads\CancelByCustomer;
 use App\Actions\Leads\ChooseSlot;
 use App\Actions\Leads\RequestReschedule;
 use App\Enums\AppointmentStatus;
 use App\Enums\LeadStatus;
 use App\Models\Lead;
+use App\Support\CalendarEvent;
 use App\Support\Locales;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -24,6 +26,7 @@ class TrackingController extends Controller
         'confirme' => 'Votre rendez-vous est confirmé.',
         'presence' => 'Merci, votre présence est confirmée.',
         'deplacement' => 'C\'est noté : l\'artisan va vous proposer de nouveaux créneaux.',
+        'annulation' => 'Votre rendez-vous est annulé, l\'artisan est prévenu.',
     ];
 
     public function show(Request $request, string $token): Response
@@ -83,6 +86,35 @@ class TrackingController extends Controller
         $requestReschedule->handle($lead);
 
         return $this->backToPage($token, 'deplacement');
+    }
+
+    public function cancel(Request $request, string $token, CancelByCustomer $cancelByCustomer): Response|RedirectResponse
+    {
+        $lead = $this->lead($token);
+
+        if (! $lead->company->isOperational()) {
+            return $this->closed($request, $lead);
+        }
+
+        if (! $lead->hasUpcomingAppointment()) {
+            return $this->backToPage($token);
+        }
+
+        $cancelByCustomer->handle($lead);
+
+        return $this->backToPage($token, 'annulation');
+    }
+
+    public function calendar(string $token): Response
+    {
+        $lead = $this->lead($token);
+
+        abort_unless($lead->hasUpcomingAppointment() && $lead->appointment !== null, 404);
+
+        return response((new CalendarEvent($lead->appointment))->toIcs(), 200, [
+            'Content-Type' => 'text/calendar; charset=utf-8',
+            'Content-Disposition' => 'inline; filename="rendez-vous.ics"',
+        ]);
     }
 
     /**

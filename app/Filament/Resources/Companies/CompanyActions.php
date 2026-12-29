@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Companies;
 
+use App\Actions\Companies\AssignRappeloNumber;
 use App\Actions\Testing\SimulateMissedCall;
 use App\Enums\CompanyStatus;
 use App\Jobs\SyncCompanyBilling;
@@ -10,6 +11,7 @@ use App\Models\Company;
 use App\Notifications\LoginLink;
 use App\Rules\BelgianMobile;
 use App\Support\PhoneNumber;
+use App\Support\PhoneVerification;
 use Filament\Actions\Action;
 use Filament\Forms\Components\TextInput;
 use Filament\Notifications\Notification;
@@ -30,6 +32,8 @@ class CompanyActions
         return [
             self::impersonate(),
             self::sendLoginLink(),
+            self::confirmPhone(),
+            self::assignNumber(),
             self::simulateMissedCall(),
             self::extendTrial(),
             self::changeQuota(),
@@ -149,6 +153,37 @@ class CompanyActions
                 $user = $record->users()->oldest('id')->firstOrFail();
                 $user->notify(new LoginLink);
                 Notification::make()->title(__('Lien envoyé à :email', ['email' => $user->email]))->success()->send();
+            });
+    }
+
+    /**
+     * For an artisan who cannot receive the code, such as one with a landline.
+     */
+    public static function confirmPhone(): Action
+    {
+        return Action::make('confirmPhone')
+            ->label(__('Confirmer son téléphone'))
+            ->icon(Heroicon::OutlinedCheckBadge)
+            ->visible(fn (Company $record): bool => ! $record->hasVerifiedPhone())
+            ->requiresConfirmation()
+            ->modalDescription(fn (Company $record): string => __('Seulement si vous avez parlé à l\'artisan au :phone. Ses SMS pourront partir et il recevra un numéro Rappelo.', ['phone' => $record->formattedPhone()]))
+            ->action(function (Company $record, PhoneVerification $phoneVerification): void {
+                $phoneVerification->markVerified($record);
+                AuditLog::record('company.phone_confirmed', $record, ['phone' => $record->phone]);
+                Notification::make()->title(__('Téléphone confirmé'))->success()->send();
+            });
+    }
+
+    public static function assignNumber(): Action
+    {
+        return Action::make('assignNumber')
+            ->label(__('Attribuer un numéro Rappelo'))
+            ->icon(Heroicon::OutlinedPhoneArrowDownLeft)
+            ->visible(fn (Company $record): bool => $record->canReceiveNumber())
+            ->action(function (Company $record, AssignRappeloNumber $assignRappeloNumber): void {
+                $assignRappeloNumber->handle($record)
+                    ? Notification::make()->title(__('Numéro attribué : :number', ['number' => PhoneNumber::format($record->twilio_number)]))->success()->send()
+                    : Notification::make()->title(__('Aucun numéro libre'))->body(__('Ajoutez des numéros dans « Numéros Rappelo ».'))->danger()->send();
             });
     }
 

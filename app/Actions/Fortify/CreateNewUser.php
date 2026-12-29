@@ -6,7 +6,7 @@ use App\Actions\Companies\CreateCompany;
 use App\Concerns\PasswordValidationRules;
 use App\Concerns\ProfileValidationRules;
 use App\Models\User;
-use App\Rules\ValidPhoneNumber;
+use App\Rules\BelgianMobile;
 use App\Support\TradeTemplates;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Validator;
@@ -33,8 +33,11 @@ class CreateNewUser implements CreatesNewUsers
             ...$this->profileRules(),
             'company_name' => ['required', 'string', 'max:120'],
             'trade' => ['required', Rule::in(array_keys(TradeTemplates::TRADES))],
-            'phone' => ['required', 'string', 'max:30', new ValidPhoneNumber],
+            'phone' => ['required', 'string', 'max:30', new BelgianMobile],
             'password' => $this->passwordRules(),
+            'terms' => ['accepted'],
+        ], [
+            'terms.accepted' => __('Acceptez les conditions pour créer votre compte.'),
         ])->validate();
 
         // Each account can send SMS during its trial: nobody needs to open them in bulk.
@@ -49,6 +52,7 @@ class CreateNewUser implements CreatesNewUsers
             'name' => $validated['name'],
             'email' => $validated['email'],
             'password' => $validated['password'],
+            'accepted_terms' => true,
         ]);
     }
 }

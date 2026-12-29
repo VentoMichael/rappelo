@@ -27,9 +27,20 @@ class SmsMessage
         public readonly string $template,
         string $body,
         public readonly ?Lead $lead = null,
+        public readonly bool $isVerification = false,
     ) {
         // Typographic punctuation would triple the price of the SMS for no benefit.
         $this->body = strtr($body, self::PLAIN_PUNCTUATION);
+    }
+
+    /**
+     * What is kept in the logs. A code in use must not be readable in the admin.
+     */
+    public function loggedBody(): string
+    {
+        return $this->isVerification && app()->isProduction()
+            ? (preg_replace('/\d{6}/', '••••••', $this->body) ?? '')
+            : $this->body;
     }
 
     /**

@@ -35,6 +35,10 @@
             <p class="mt-8 text-center text-xs leading-relaxed text-zinc-500">
                 {!! __('Rappelo n\'est pas un service d\'urgence. Danger immédiat : :number.', ['number' => '<a href="tel:112" class="font-semibold underline">112</a>']) !!}
             </p>
+            <p class="mt-2 text-center text-xs text-zinc-500">
+                <a href="{{ route('legal.privacy', ['lang' => app()->getLocale()]) }}" target="_blank" rel="noopener" class="underline underline-offset-2">{{ __('Confidentialité') }}</a> ·
+                <a href="{{ route('legal.notice', ['lang' => app()->getLocale()]) }}" target="_blank" rel="noopener" class="underline underline-offset-2">{{ __('Mentions légales') }}</a>
+            </p>
         </main>
 
         @if ($embedded)

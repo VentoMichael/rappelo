@@ -27,7 +27,15 @@ test('caller types are detected', function (string $number, CallerType $type) {
     ['restricted', CallerType::Hidden],
 ]);
 
-test('numbers are formatted the Belgian way', function () {
-    expect(PhoneNumber::format('+32470123456'))->toBe('0470 12 34 56')
-        ->and(PhoneNumber::format(null))->toBe('Numéro masqué');
-});
+test('numbers are formatted the Belgian way', function (?string $number, string $formatted) {
+    expect(PhoneNumber::format($number))->toBe($formatted);
+})->with([
+    'mobile' => ['+32470123456', '0470 12 34 56'],
+    'Liège' => ['+3242345678', '04 234 56 78'],
+    'Brussels' => ['+3225551234', '02 555 12 34'],
+    'Namur' => ['+3281234567', '081 23 45 67'],
+    'free number' => ['+3280012345', '0800 12 345'],
+    'premium number' => ['+3290212345', '0902 12 345'],
+    'foreign' => ['+33612345678', '+33612345678'],
+    'hidden' => [null, 'Numéro masqué'],
+]);

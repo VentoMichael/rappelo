@@ -100,7 +100,10 @@ class LogCompanyNotification
         return [
             'channel' => 'mail',
             'recipient' => is_array($recipient) ? implode(', ', array_map(fn (int|string $key, string $value): string => is_int($key) ? $value : $key, array_keys($recipient), $recipient)) : (string) $recipient,
-            'body' => implode("\n", array_filter(array_map(fn (mixed $line): string => str_replace('**', '', (string) $line), $lines), filled(...))),
+            'body' => implode("\n", array_filter([
+                ...array_map(fn (mixed $line): string => str_replace('**', '', (string) $line), $lines),
+                $mail instanceof RappeloMail ? $mail->codeToDial() : null,
+            ], filled(...))),
             'status' => $event instanceof NotificationSent ? MessageStatus::Sent : MessageStatus::Failed,
         ];
     }

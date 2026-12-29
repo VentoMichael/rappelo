@@ -46,7 +46,7 @@ Puis http://localhost:8010. La première fois, tout s'installe seul : dépendanc
 
 Port 8010 déjà pris ? Arrête `composer run dev`, ou choisis-en un autre avec `APP_PORT=8020 docker compose up` (et le même port dans `APP_URL`).
 
-**En production** : place les réglages dans `.env.production` (`APP_KEY`, `APP_URL`, `SERVER_NAME=ton-domaine.be`, Stripe, e-mail…), puis `docker compose -f compose.prod.yaml up -d --build`. Le certificat https est automatique. La base et les photos sont dans le volume `storage` : c'est lui qu'il faut sauvegarder.
+**En production** : copie `.env.production.example` en `.env.production`, remplis les lignes vides, puis `docker compose -f compose.prod.yaml up -d --build`. Le certificat https est automatique. La base et les photos sont dans le volume `storage`. Suite : [Mettre en vente](#mettre-en-vente).
 
 ## Démarrer sans Docker
 
@@ -69,6 +69,25 @@ L'app tourne sur l'`APP_URL` du `.env` (en local : http://localhost:8010).
 | Client | pas de compte | `/d/plomberie-dupont` : formulaire public de Plomberie Dupont |
 
 Le seeder crée aussi cinq autres artisans pour remplir l'admin, dont deux plombiers proposés au client quand Plomberie Dupont refuse une demande.
+
+### Numéros de test
+
+```bash
+php artisan db:seed --class=TestNumbersSeeder
+```
+
+Ajoute des numéros sans rien effacer ; `migrate:fresh --seed` les crée aussi.
+
+| Numéro | Qui |
+|---|---|
+| 04 000 00 01 | numéro Rappelo de Plomberie Dupont (`…02` à `…06` : les autres artisans) |
+| 04 000 00 07 à 04 000 00 09 | numéros libres : le prochain artisan inscrit en reçoit un |
+| 0470 00 00 01, 0470 00 00 02 | clients connus, sur GSM : ils reçoivent un SMS |
+| 04 000 00 11 | client connu, sur un fixe : à rappeler |
+| 0470 00 00 03 | cliente hors de la zone d'intervention |
+| `RAPPELO_TEST_PHONE` | toi, comme client, si le numéro est dans le `.env` |
+
+Pour jouer un appel, tape un de ces GSM dans **Tester Rappelo**. Les numéros Rappelo sont fictifs : **ne compose pas leur code de renvoi sur ton vrai GSM**, tes appels sans réponse se perdraient.
 
 **Vérifier les vrais envois :** `php artisan rappelo:test-delivery` envoie un SMS et un e-mail de test à `RAPPELO_TEST_PHONE` / `RAPPELO_TEST_EMAIL`, renseignés dans le `.env` uniquement. Options : `--sms-only`, `--mail-only`, et `--push=dupont@example.com` pour les appareils d'un compte.
 
@@ -150,6 +169,20 @@ MAIL_FROM_ADDRESS=ton-adresse@gmail.com
 - Elles exigent `localhost` ou une adresse en `https` : sur un téléphone, passe par `rappelo:live` ci-dessus.
 - iPhone : ouvrir l'adresse dans Safari, Partager → « Sur l'écran d'accueil », puis activer depuis l'icône (iOS 16.4 minimum).
 
+## Un nouvel artisan, de l'inscription au premier appel
+
+1. Il s'inscrit avec son GSM et accepte les conditions. L'essai commence, sans carte bancaire.
+2. **Mise en route** (`/app/mise-en-route`) : il confirme son GSM avec un code reçu par SMS. Sans ce code, aucun SMS ne part vers ses clients.
+3. Il reçoit aussitôt un **numéro Rappelo**, pris dans le stock.
+4. Il compose le code affiché (`**61*…#`) : ses appels sans réponse arrivent dans Rappelo. La page se valide seule au premier appel.
+
+**Le stock de numéros** se gère dans `/admin` → **Numéros Rappelo** :
+
+- « Importer depuis Twilio » reprend les numéros du compte et règle leur adresse d'appel. L'app n'achète jamais de numéro.
+- Autre opérateur : « Ajouter à la main », avec l'adresse `https://ton-domaine.be/webhooks/voice` (POST) pour tous les numéros.
+- S'il reste 2 numéros ou moins, les admins reçoivent un e-mail. Un artisan sans numéro est servi dès que le stock est rempli.
+- Un numéro rendu attend 90 jours avant d'aller à un autre artisan.
+
 ## Services externes : tout se teste gratuitement
 
 Sans aucune clé, l'app fonctionne : SMS, e-mails et Peppol sont écrits dans les logs.
@@ -171,6 +204,7 @@ Sans aucune clé, l'app fonctionne : SMS, e-mails et Peppol sont écrits dans le
 ## Fonctionnalités clés
 
 - **Rendez-vous** : le client choisit parmi les créneaux proposés, ou l'artisan fixe lui-même le moment convenu par téléphone (depuis une demande, l'agenda, un appel manqué ou une fiche client).
+- **Côté client** : il ajoute le rendez-vous à son calendrier, le déplace ou l'annule depuis sa page de suivi. L'artisan est prévenu.
 - **Refus** : le client voit jusqu'à trois artisans du même métier, dans son secteur, et leur envoie sa demande déjà remplie. Rien ne part sans son accord. Le métier se choisit à l'inscription, dans les Réglages ou dans l'admin.
 - **Urgences** : l'artisan choisit les types d'intervention qui peuvent être urgents (Réglages, ou admin → fiche artisan → Types d'intervention). Le client urgent voit toujours les numéros de secours (112, gaz).
 - **Factures** : synchronisées depuis Stripe et visibles dans l'admin. Rappel par facture ou pour plusieurs factures sélectionnées.
@@ -188,6 +222,8 @@ Sans aucune clé, l'app fonctionne : SMS, e-mails et Peppol sont écrits dans le
 | `rappelo:purge-expired-data` | 4 h |
 | `companies:send-trial-reminders` | 9 h |
 | `companies:reset-sms-usage` | 0 h 05 : recompte les SMS du mois |
+| `rappelo:backup` | 1 h 30 : copie de la base |
+| `rappelo:assign-numbers` | toutes les heures : numéros pour les artisans qui attendent |
 
 En production : `* * * * * php artisan schedule:run` dans le cron, et un `queue:work` permanent.
 
@@ -199,17 +235,42 @@ php artisan test --compact          # tests seuls
 vendor/bin/pint --dirty             # formatage
 ```
 
-## À vérifier avant la mise en production
+## Mettre en vente
 
-- [ ] Vraies clés Turnstile (les clés de test laissent passer les robots)
-- [ ] Clés Stripe live, taux de TVA 21 % dans `STRIPE_TAX_RATE`, webhook configuré avec `STRIPE_WEBHOOK_SECRET` (sans lui, l'application refuse les messages de Stripe)
-- [ ] PHP : `upload_max_filesize = 12M` et `post_max_size = 64M` (les valeurs par défaut, 2M et 8M, refusent les photos que le navigateur du client n'a pas pu réduire)
-- [ ] `APP_URL` exact : toute autre adresse est refusée
-- [ ] Double authentification activée sur chaque compte admin (*Mon compte → Sécurité*)
-- [ ] Vérification du GSM de l'artisan par code à l'inscription (**à développer** : un compte d'essai peut écrire à n'importe quel numéro belge, 30 SMS par jour au maximum)
-- [ ] Compte Twilio payant et numéro belge
-- [ ] Serveur e-mail (`MAIL_*`) avec un domaine vérifié
-- [ ] Clés push propres à la production (`php artisan webpush:vapid`) et `VAPID_SUBJECT` en `https://` ou `mailto:`
-- [ ] Noms des en-têtes d'authentification Billit vérifiés en sandbox (`BILLIT_API_KEY_HEADER`, `BILLIT_PARTY_ID_HEADER`)
-- [ ] `RAPPELO_SELLER_*` complétés : coordonnées de Rappelo comme vendeur sur les factures
-# rappelo
+```bash
+php artisan rappelo:check
+```
+
+La commande liste ce qui manque encore : clés, numéros, sauvegarde, comptes de démo… La même liste est dans `/admin` → **Prêt à vendre ?**. Elle n'affiche aucune clé. Avec Docker, lance les commandes ainsi : `docker compose -f compose.prod.yaml exec app php artisan …`.
+
+**À obtenir**, du plus long au plus court :
+
+- [ ] **Numéros belges chez Twilio** : compte payant et dossier réglementaire (extrait BCE, adresse belge avec preuve). Il faut un numéro par artisan et un GSM commun dans `RAPPELO_SMS_FROM` : Twilio refuse un nom comme « Rappelo » en Belgique. Demande-leur s'ils acceptent que ces numéros servent à tes clients.
+- [ ] **Relecture des textes légaux** par un juriste : `/conditions`, `/confidentialite`, `/mentions-legales` (fichiers dans `resources/views/legal`). Ce sont des projets. Ensuite : `RAPPELO_LEGAL_REVIEWED=true`.
+- [ ] **Billit en production** pour Peppol. Vérifie d'abord en sandbox les noms d'en-têtes `BILLIT_API_KEY_HEADER` et `BILLIT_PARTY_ID_HEADER`.
+- [ ] **Stripe en mode live** : clés, produit, taux de TVA 21 % (`STRIPE_TAX_RATE`) et webhook (`STRIPE_WEBHOOK_SECRET`). Sans ce dernier, l'app refuse les messages de Stripe.
+- [ ] **Domaine, serveur et service d'e-mail** avec domaine vérifié (`APP_URL`, `MAIL_*`). Toute adresse autre que `APP_URL` est refusée.
+- [ ] **Clés Turnstile** réelles : les clés de test laissent passer les robots.
+- [ ] **Coordonnées de l'entreprise** : `RAPPELO_SELLER_*`, `RAPPELO_HOST`, `RAPPELO_MAIL_PROVIDER`. Elles remplissent les factures et les pages légales ; ce qui manque s'affiche « à compléter ».
+
+**À faire sur le serveur** :
+
+- [ ] Partir d'une base vide, puis `php artisan rappelo:admin toi@ton-domaine.be`, et activer la double authentification (*Mon compte → Sécurité*)
+- [ ] `php artisan webpush:vapid --show`, puis copie les deux clés dans `.env.production`, avec `VAPID_SUBJECT` en `mailto:`
+- [ ] Sans Docker : `upload_max_filesize = 12M` et `post_max_size = 64M` dans PHP
+- [ ] Un essai réel : inscription, code reçu, renvoi d'appel, appel manqué, SMS, paiement
+
+### Sauvegardes
+
+Chaque nuit, `rappelo:backup` écrit une copie compressée de la base dans `storage/app/private/backups` et garde 14 jours. **Les photos n'y sont pas, et la copie est sur le même disque** : copie aussi le dossier `storage` ailleurs, par exemple avec la sauvegarde de ton hébergeur.
+
+Pour revenir à une copie, arrête l'app, la file d'attente et les tâches planifiées, puis :
+
+```bash
+gunzip -c rappelo-AAAA-MM-JJ-HHMMSS.sqlite.gz > restauration.sqlite
+sqlite3 restauration.sqlite "PRAGMA integrity_check"   # doit répondre : ok
+rm -f database.sqlite-wal database.sqlite-shm          # restes de l'ancienne base
+mv restauration.sqlite database.sqlite
+```
+
+La base est dans `storage/database` avec Docker en production, dans `database` sinon. Le fichier doit rester accessible en écriture à l'app.

@@ -17,6 +17,11 @@
             <flux:sidebar.nav>
                 @if ($company)
                     <flux:sidebar.group :heading="$company->name" class="grid">
+                        @if ($company->setup_completed_at === null && $company->isOperational())
+                            <flux:sidebar.item icon="rocket-launch" :href="route('app.start')" :current="request()->routeIs('app.start')" wire:navigate>
+                                {{ __('Mise en route') }}
+                            </flux:sidebar.item>
+                        @endif
                         <flux:sidebar.item icon="inbox" :href="route('app.leads')" :current="request()->routeIs('app.leads*')" :badge="$openLeads > 0 ? $openLeads : null" badge:color="red" wire:navigate>
                             {{ __('Demandes') }}
                         </flux:sidebar.item>
